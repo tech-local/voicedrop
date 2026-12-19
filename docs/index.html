@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en-ZA">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a0a0b">
+  <meta name="color-scheme" content="dark">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; media-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>VoiceDrop — Paste a voice note on Mac</title>
+  <meta name="description" content="Hold a shortcut, speak and release. VoiceDrop pastes an M4A voice note into your draft. Free, open source and recorded locally on your Mac.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="VoiceDrop by Tech Local">
+  <meta property="og:title" content="VoiceDrop — Paste your voice.">
+  <meta property="og:description" content="A shortcut for voice notes on Mac. No waiting for dictation. No transcript to correct.">
+  <meta property="og:image" content="https://tech-local.github.io/voicedrop/assets/share.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="VoiceDrop’s three-key shortcut with a coral microphone key">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://tech-local.github.io/voicedrop/">
+  <link rel="icon" href="favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" href="assets/mark-96.png" sizes="96x96">
+  <link rel="icon" type="image/png" media="(prefers-color-scheme: dark)" href="assets/mark-dark.png" sizes="96x96">
+  <link rel="apple-touch-icon" href="assets/mark-180.png">
+  <link rel="manifest" href="site.webmanifest">
+  <link rel="preload" as="font" href="assets/geist.woff2" type="font/woff2" crossorigin>
+  <link rel="preload" as="image" href="assets/pad0.webp">
+  <link rel="stylesheet" href="site.css">
+  <script type="module" src="site.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="intro">
+    <header class="wrap">
+      <a class="brand" href="#main"><img loading="eager" decoding="async" width="38" height="38" src="assets/mark-96.png" alt="">VoiceDrop</a>
+      <nav aria-label="Main">
+        <a href="#listen">Listen</a>
+        <a href="#setup">How it works</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+      <a class="source" href="https://github.com/tech-local/voicedrop"><img loading="eager" decoding="async" src="assets/github.svg" width="18" height="18" alt=""> GitHub <img loading="eager" decoding="async" src="assets/arrow-up-right.svg" width="15" height="15" alt=""></a>
+    </header>
+    <main id="main" class="wrap hero">
+      <div class="pitch">
+        <h1>Paste your<br>voice.</h1>
+        <p>Hold a shortcut, speak and release. VoiceDrop pastes your audio into the draft, ready to send.</p>
+        <p class="benefit">No waiting for dictation.<br>No transcript to correct.</p>
+        <div class="action">
+          <a class="download" href="https://github.com/tech-local/voicedrop#try-it"><img loading="eager" decoding="async" alt="" src="assets/apple.svg" width="22" height="22">Build for Mac</a>
+          <span class="requirements">Free &amp; open source <span>·</span> macOS 14+ <span>·</span> Xcode</span>
+        </div>
+      </div>
+      <div class="instrument">
+        <canvas class="signal" aria-hidden="true"></canvas>
+        <button class="pad" type="button" aria-label="Hold to try the recording demo" aria-describedby="instruction">
+          <span class="model">
+            <img id="device" src="assets/pad0.webp" width="1600" height="1152" alt="" fetchpriority="high" draggable="false">
+            <canvas id="display" aria-hidden="true" width="660" height="98"></canvas>
+          </span>
+          <span class="hint" id="instruction"><img loading="eager" decoding="async" width="16" height="16" src="assets/mouse-pointer-click.svg" alt=""><span>Hold to try</span></span>
+        </button>
+        <div class="landed" aria-hidden="true">
+          <span class="attachment"><img loading="eager" decoding="async" src="assets/audio-lines.svg" alt="" width="23" height="23">Voice note.m4a</span>
+          <span class="draft-label">Draft <span>·</span> Unsent</span>
+        </div>
+        <span role="status" id="outcome" class="sr-only"></span>
+      </div>
+      <div class="shortcut" aria-label="Default shortcut, Control Option Space"><kbd>⌃</kbd><kbd>⌥</kbd><kbd>Space</kbd><span>Hold to record. Release to paste.</span></div>
+      <span class="demo-note">Interactive demo <span>·</span> No mic needed</span>
+    </main>
+  </div>
+  <section class="wrap compare" id="listen">
+    <div class="copy">
+      <h2>Hear what words<br>leave out.</h2>
+      <p>A laugh, a pause, the tune stuck in your head. A transcript can miss all three. Play the sample, then try asking an audio-capable AI which way the notes go.</p>
+    </div>
+    <div class="player">
+      <div class="sample-title"><span>Audio example</span><span>4 seconds</span></div>
+      <p>“Which way do the notes go?”</p>
+      <div class="track">
+        <button id="play" type="button" aria-label="Play the three-note sample"><img loading="eager" decoding="async" src="assets/play.svg" width="24" height="24" alt=""></button>
+        <canvas aria-hidden="true" class="trace"></canvas>
+        <time id="elapsed">0:04</time>
+        <audio id="example" preload="none" src="assets/three-notes.m4a" aria-label="Three synthesised notes rising in pitch"></audio>
+      </div>
+      <div class="player-bottom">
+        <span class="description">Three notes · M4A</span>
+        <a class="link" download="VoiceDrop-three-notes.m4a" href="assets/three-notes.m4a">Save sample <img loading="eager" decoding="async" src="assets/arrow-down.svg" width="15" height="15" alt=""></a>
+      </div>
+      <noscript><audio controls src="assets/three-notes.m4a" aria-label="Three notes rising in pitch"></audio></noscript>
+    </div>
+  </section>
+  <section class="wrap setup" id="setup">
+    <h2>From mic to message.</h2>
+    <ol>
+      <li><h3>Hold the keys</h3><p>Click your message box. Hold Control, Option and Space on your Mac keyboard. You can change the shortcut in the menu bar.</p></li>
+      <li><h3>Watch the meter</h3><p>Start speaking when the bars move. A Bluetooth mic can take a moment to wake up. Press Esc to discard a take.</p></li>
+      <li><h3>Release to paste</h3><p>Let go and your voice note appears in the draft. Review it, add a line or record another. You decide when to send.</p></li>
+    </ol>
+  </section>
+  <section class="wrap faq" id="faq">
+    <h2>Good to know.</h2>
+    <div class="answers">
+      <details><summary>Where can I paste a voice note?</summary><p>Use an app that accepts an audio file pasted from Finder. We’ve tested a voice note in Codex and a file attachment in T3 Code. Whether an AI can listen depends on the client and model. Some clients only pass a file path.</p></details>
+      <details id="privacy"><summary>Does my audio leave my Mac?</summary><p>VoiceDrop records locally. It has no account, analytics, transcription service or server. A receiving app can upload an attachment as soon as you paste it, even before you send. Check that app’s privacy settings.</p></details>
+      <details><summary>What permissions does it need?</summary><p>Allow Microphone to record. Accessibility lets VoiceDrop check that focus stayed in place and press Command–V. macOS may call this Device Control and Data Access. You can skip that permission and paste manually.</p></details>
+      <details><summary>What happens to my clipboard and files?</summary><p>Each take replaces your clipboard with an M4A file. Choose Show Recordings in Finder from the waveform menu to keep a copy. VoiceDrop moves recordings over seven days old to the Bin on launch and after a save.</p></details>
+      <details><summary>What if I switch apps while talking?</summary><p>If you change apps or VoiceDrop can’t verify focus, it copies the file for manual paste. Press Command–V where you want the recording, or choose Copy Last Recording from the menu bar.</p></details>
+      <details><summary>How do I install VoiceDrop?</summary><p id="install">The source is available now. Follow the build instructions on GitHub while we finish Apple signing for the download. Choose your shortcut and microphone settings on first launch. VoiceDrop lives in the menu bar on Apple silicon and Intel Macs with macOS 14 or newer.</p></details>
+      <details><summary>How long can I record?</summary><p>Up to 15 minutes. At the limit, VoiceDrop stops recording and copies the clip for manual paste. The app records mono AAC audio at 24 kHz.</p></details>
+    </div>
+  </section>
+  <footer>
+    <div class="wrap bottom">
+      <a class="brand" href="#main"><img width="32" height="32" src="assets/mark-96.png" loading="eager" alt="">VoiceDrop</a>
+      <span>Built in South Africa by <a href="https://techlocal.co.za/">Tech Local</a></span>
+      <a href="#privacy">Privacy</a>
+      <a href="https://github.com/tech-local/voicedrop/issues">Report an issue <img loading="eager" decoding="async" src="assets/arrow-up-right.svg" alt="" width="16" height="16"></a>
+    </div>
+  </footer>
+</body>
+</html>

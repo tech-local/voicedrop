@@ -1,10 +1,10 @@
-<p align="center"><img src="docs/assets/mark-192.png" width="88" alt="VoiceDrop app icon"></p>
+![VoiceDrop — Paste your voice.](docs/assets/share.jpg)
 
 # VoiceDrop
 
 **Paste your voice.** A free, open-source menu bar app for macOS. Hold <kbd>Control</kbd> + <kbd>Option</kbd> + <kbd>Space</kbd>, speak, then release. An M4A lands in your draft, ready to send. No waiting for dictation. No transcript to correct.
 
-[Releases](https://github.com/tech-local/voicedrop/releases) · [Privacy](SECURITY.md) · [Report an issue](https://github.com/tech-local/voicedrop/issues)
+[Website](https://tech-local.github.io/voicedrop/) · [Privacy](SECURITY.md) · [Report an issue](https://github.com/tech-local/voicedrop/issues)
 
 ## Try it
 

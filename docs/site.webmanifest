@@ -1,0 +1,12 @@
+{
+  "name": "VoiceDrop by Tech Local",
+  "short_name": "VoiceDrop",
+  "start_url": "./",
+  "display": "browser",
+  "background_color": "#0a0a0b",
+  "theme_color": "#0a0a0b",
+  "icons": [
+    {"src": "assets/mark-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "assets/mark-512.png", "sizes": "512x512", "type": "image/png"}
+  ]
+}
