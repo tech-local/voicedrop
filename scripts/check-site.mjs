@@ -12,7 +12,13 @@ const manifest = JSON.parse(await readFile(join(root, "site.webmanifest"), "utf8
 assert.match(html, /<html lang="en/);
 assert.equal([...html.matchAll(/<h1\b/g)].length, 1);
 assert.match(html, /https:\/\/github.com\/tech-local\/voicedrop/);
-assert.ok(html.includes("download") && html.includes("Privacy"));
+assert.match(html, /href="#privacy">Privacy/);
+assert.match(html, /No waiting for dictation\./);
+assert.match(html, /No transcript to correct\./);
+assert.ok(!/getUserMedia|mediaDevices/.test(html));
+const primary = html.match(/<a class="download" href="([^"]+)".*?<\/a>/)[0];
+const isSource = primary.includes("github.com/tech-local/voicedrop#try-it");
+assert.ok(isSource ? primary.includes("Build for Mac") : primary.includes("Download for Mac") && primary.includes("github.com/tech-local/voicedrop/releases/latest/download/VoiceDrop.dmg"));
 assert.doesNotMatch(script, /getUserMedia|mediaDevices|navigator\.clipboard|sendBeacon|XMLHttpRequest|localStorage|document\.cookie/);
 assert.match(style, /prefers-reduced-motion/);
 assert.match(style, /focus-visible/);
@@ -21,6 +27,8 @@ assert.equal(ids.length, new Set(ids).size);
 const assets = new Set([...html.matchAll(/\s(?:src|href)="([^"]+)"/g)].map(x => x[1]));
 for (const x of style.matchAll(/url\(["']?([^"')]+)["']?\)/g)) assets.add(x[1]);
 for (const icon of manifest.icons) assets.add(icon.src);
+for (const file of ["pad.js", "peaks.js", "pause.svg", "play.svg", "share.jpg"]) assets.add("assets/"+file);
+for (let i=0; i<6; i++) assets.add("assets/pad"+i+".webp");
 for (const ref of assets) {
   if (ref.startsWith("#")) { assert.ok(ids.includes(ref.slice(1)), "Missing anchor " + ref); continue; }
   if (ref.startsWith("https://")) continue;

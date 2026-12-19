@@ -23,6 +23,8 @@ open mac/build/VoiceDrop.app
 
 Your existing Fn dictation shortcut stays available. If the default shortcut is taken, VoiceDrop tries an alternative. The waveform menu shows the active keys and lets you change them, recover the last recording or open at login.
 
+<img src=".github/setup.png" width="546" alt="VoiceDrop setup window with the shortcut, microphone, accessibility and paste controls">
+
 ## What gets pasted?
 
 A file, with the sound intact. If you switch apps, the destination changes, or you keep holding modifier keys, VoiceDrop falls back to manual paste. It never presses Send. Your receiving app decides how to handle the attachment and may upload it before you send.
@@ -44,6 +46,6 @@ mac/build.sh
 packaging/build-dmg.sh --test
 ```
 
-[Native build and signing](mac/README.md) · [DMG layout and validation](packaging/README.md) · [Security](SECURITY.md)
+[Native build and signing](mac/README.md) · [DMG layout and validation](packaging/README.md) · [Security](SECURITY.md) · [Operations](OPERATIONS.md)
 
 Built in South Africa by [Tech Local](https://techlocal.co.za/). [MIT licence](LICENSE).

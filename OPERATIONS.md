@@ -1,0 +1,17 @@
+# VoiceDrop release checks
+
+Tech Local maintains this public project. The app has no remote runtime or accounts. Keep all signing material outside the repository. A GitHub Pages deployment runs from the `docs/` directory on the default branch. The site has no account service, tracking pixel, analytics or visitor error collector.
+
+## Checks for a change
+
+- Run `mac/test.sh --ui`, `mac/build.sh`, `packaging/build-dmg.sh --test`, and `node scripts/check-site.mjs`. See [native signing](mac/README.md) for signing and notarisation. Confirm the app is universal, the expected Team ID is in the signature and the downloaded DMG passes `scripts/assess-release.sh`.
+- Inspect [GitHub Pages deployments](https://github.com/tech-local/voicedrop/deployments) and run `python3 scripts/check-live.py` from the matching commit. For a custom hostname, supply the HTTPS URL with its base path as an argument. The read-only probe compares the document, static assets and MIME types, with no cookies, keys or uploads.
+- Try the live demo with pointer, touch, keyboard and reduced motion, check the audio sample and ensure every CTA reaches its advertised destination. Check the signed download in a clean environment. A page returning HTTP 200 by itself does not prove that a file can be installed.
+- Check the operating system’s privacy prompts, an occupied shortcut, a cold Bluetooth mic, release with modifiers held, switching drafts, manual paste and cancellation. A host may upload a file before its user presses Send. Keep live tests synthetic and non-sensitive.
+- The public issue tracker and private security reports are the support routes. Attach only the version, macOS version, app name, selected shortcut, permission state and non-sensitive reproduction. Do not attach recordings, private text or clipboard data.
+
+## Responding to failures
+
+For a failed site, first compare the serving commit with the expected release. Revert only the faulty site commit, redeploy and compare live files again. For signing failure, retain the last trusted version or link to the source instructions. Never publish a local build as a trusted replacement. If a binary is suspect, remove its download link, quarantine the affected release and investigate via private reporting.
+
+GitHub supplies build events and deployment history. The independent probe is operator-run. No recurring alert service, analytics subscription or remote crash capture is active. Hardware, signing membership and domain renewal are separate from hosting. Use an approved monitoring destination before introducing recurring checks or outbound alerts.
