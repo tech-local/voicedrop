@@ -8,7 +8,7 @@ import urllib.request
 
 root = Path(__file__).resolve().parents[1] / 'docs'
 parser = argparse.ArgumentParser()
-parser.add_argument('url', nargs='?', default='https://tech-local.github.io/voicedrop/')
+parser.add_argument('url', nargs='?', default='https://voicedrop.cool/')
 args = parser.parse_args()
 base = args.url.rstrip('/') + '/'
 if urllib.parse.urlparse(base).scheme != "https":
@@ -44,7 +44,7 @@ def check(file):
         return f"{key} {exc}"
     return None
 
-files = sorted(p for p in root.rglob('*') if p.is_file() and not p.name.startswith('.'))
+files = sorted(p for p in root.rglob('*') if p.is_file() and p.name != 'CNAME' and not p.name.startswith('.'))
 with ThreadPoolExecutor(max_workers=5) as pool:
     issues = list(filter(None, pool.map(check, files)))
 for issue in issues:
