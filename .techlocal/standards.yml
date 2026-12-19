@@ -1,0 +1,21 @@
+schemaVersion: 1
+repository: tech-local/voicedrop
+channel: stable
+adoptedAt: 2026-12-19
+baselineCommit: unborn
+projectType: hybrid
+stage: production
+techLocalProduct: true
+profiles:
+  - web
+  - mobile
+surfaces:
+  - path: site/**
+    type: marketing
+  - path: mac/**
+    type: native
+notApplicable:
+  - rule: TL-BIZ-001
+    reason: The offline utility and its free download page have no accounts, payment processing or subscriptions.
+deferred: []
+exceptions: []
