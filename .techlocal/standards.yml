@@ -10,7 +10,7 @@ profiles:
   - web
   - mobile
 surfaces:
-  - path: site/**
+  - path: docs/**
     type: marketing
   - path: mac/**
     type: native
