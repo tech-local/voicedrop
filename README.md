@@ -4,18 +4,11 @@
 
 **Paste your voice.** A free, open-source menu bar app for macOS. Hold <kbd>Control</kbd> + <kbd>Option</kbd> + <kbd>Space</kbd>, speak, then release. An M4A lands in your draft, ready to send. No waiting for dictation. No transcript to correct.
 
-[Website](https://voicedrop.cool/) · [Privacy](SECURITY.md) · [Report an issue](https://github.com/tech-local/voicedrop/issues)
+[Download for Mac](https://github.com/tech-local/voicedrop/releases/latest/download/VoiceDrop.dmg) · [Website](https://voicedrop.cool/) · [Privacy](SECURITY.md) · [Report an issue](https://github.com/tech-local/voicedrop/issues)
 
 ## Try it
 
-You’ll need macOS 14 Sonoma or newer on Apple silicon or Intel. For now, build the app locally with Xcode installed.
-
-```sh
-git clone https://github.com/tech-local/voicedrop.git
-cd voicedrop
-mac/build.sh
-open mac/build/VoiceDrop.app
-```
+[Download VoiceDrop.dmg](https://github.com/tech-local/voicedrop/releases/latest/download/VoiceDrop.dmg), open it and drag VoiceDrop to Applications. Launch it from there. Requires macOS 14 Sonoma or newer on Apple silicon or Intel. The app is signed by Tech Local and notarised by Apple. [Release notes and checksum](https://github.com/tech-local/voicedrop/releases/tag/v1.0.0).
 
 1. Choose a shortcut and grant microphone access. Accessibility is optional. Without it, paste the file yourself with <kbd>⌘</kbd> + <kbd>V</kbd>.
 2. Focus a draft that accepts pasted audio files. Hold the shortcut and wait for the meter to move, especially with Bluetooth headphones.
@@ -40,9 +33,20 @@ We’ve tested a voice note in the Codex desktop app with an audio-capable model
 
 ## Development
 
+To build from source on a Mac with Xcode installed, run the following commands.
+
+```sh
+git clone https://github.com/tech-local/voicedrop.git
+cd voicedrop
+mac/build.sh
+open mac/build/VoiceDrop.app
+```
+
+To check the app, site and packaging, run the tests from the repository root.
+
 ```sh
 mac/test.sh --ui
-mac/build.sh
+node scripts/check-site.mjs
 packaging/build-dmg.sh --test
 ```
 

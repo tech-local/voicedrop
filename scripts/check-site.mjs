@@ -17,8 +17,10 @@ assert.match(html, /No waiting for dictation\./);
 assert.match(html, /No transcript to correct\./);
 assert.ok(!/getUserMedia|mediaDevices/.test(html));
 const primary = html.match(/<a class="download" href="([^"]+)".*?<\/a>/)[0];
-const isSource = primary.includes("github.com/tech-local/voicedrop#try-it");
-assert.ok(isSource ? primary.includes("Build for Mac") : primary.includes("Download for Mac") && primary.includes("github.com/tech-local/voicedrop/releases/latest/download/VoiceDrop.dmg"));
+assert.ok(primary.includes("Download for Mac"));
+assert.equal(primary.match(/href="([^"]+)"/)[1],
+  "https://github.com/tech-local/voicedrop/releases/latest/download/VoiceDrop.dmg");
+assert.doesNotMatch(html, /awaiting signing|finish Apple signing|Build for Mac/);
 assert.doesNotMatch(script, /getUserMedia|mediaDevices|navigator\.clipboard|sendBeacon|XMLHttpRequest|localStorage|document\.cookie/);
 assert.match(style, /prefers-reduced-motion/);
 assert.match(script,/document.hidden/);
