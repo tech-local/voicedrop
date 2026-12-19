@@ -14,4 +14,4 @@ The builder renders 1× and 2× artwork off screen and writes Finder’s icon po
 
 Before creating the output, the builder remounts the compressed HFS+ image read-only and checks its checksum, layout, artwork, link, app contents and code signature. The independent verifier repeats those checks. Neither command opens Finder or launches the app.
 
-Use an ad hoc signature only for local testing. For distribution, sign the app first, then sign, notarise and staple the resulting DMG separately. The packaging checks do not establish Developer ID trust or notarisation.
+Use an ad hoc signature only for local testing. For distribution, sign, notarise and staple the app first. Notarise and staple the resulting DMG separately. The release script also supports an optional container signature with a local Developer ID identity. The packaging checks do not establish Developer ID trust or notarisation.

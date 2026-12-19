@@ -9,6 +9,20 @@ mkdir -p "$out"
 dmg="$out/VoiceDrop.dmg"
 if [[ -e "$dmg" ]]; then echo "Provide an empty destination." >&2; exit 1; fi
 mac/check-bundle.sh "$app" --release
+# A ticket on the image alone leaves an extracted app without offline proof.
+# Work on a staging copy and make the app independently verifiable before building the DMG.
+temp="$(mktemp -d "${TMPDIR:-/tmp}/VoiceDrop-notary.XXXXXXXX")"
+trap 'rm -rf "$temp"' EXIT
+ditto --norsrc "$app" "$temp/VoiceDrop.app"
+app="$temp/VoiceDrop.app"
+if ! xcrun stapler validate "$app" >/dev/null 2>&1; then
+  ditto -c -k --keepParent "$app" "$temp/VoiceDrop.zip"
+  xcrun notarytool submit "$temp/VoiceDrop.zip" --keychain-profile "$NOTARY_PROFILE" --wait
+  xcrun stapler staple "$app"
+fi
+xcrun stapler validate "$app"
+mac/check-bundle.sh "$app" --release
+syspolicy_check distribution "$app"
 version="$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")"
 packaging/build-dmg.sh "$app" "$dmg" "$version"
 # A local Developer ID can additionally sign the disk image. With cloud signing,

@@ -18,5 +18,6 @@ hdiutil attach -quiet -readonly -noautoopen -nobrowse -mountpoint "$dir/mount" "
 attached=true
 ditto --norsrc "$dir/mount/VoiceDrop.app" "$dir/VoiceDrop.app"
 mac/check-bundle.sh "$dir/VoiceDrop.app" --release
+xcrun stapler validate "$dir/VoiceDrop.app"
 syspolicy_check distribution "$dir/VoiceDrop.app"
 spctl --assess -t execute -vv "$dir/VoiceDrop.app"
