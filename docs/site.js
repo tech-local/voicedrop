@@ -73,12 +73,14 @@ player.addEventListener("click",async()=>{
 // The interactive demo is synthetic. No audio input, pasteboard or recording APIs.
 let press=0, start=0, held=false, releaseTime=0, visible=true;
 let timer=0, lastFrame=0, handle=0, pointer=null, pending=null;
+let lowMotionTimer=0;
 let targetX=0,targetY=0,tiltX=0,tiltY=0;
+let animateUntil=performance.now()+4600;
 const frames=[new Image()]; frames[0].src=device.src;
 const hint=$("#instruction span");
 const outcome=$("#outcome");
 function loadFrames(){
-  if(frames.length>1) return;
+  if(motion.matches || frames.length>1) return;
   for(let i=1;i<=5;i++){
     const im=new Image();
     im.decoding="async";
@@ -98,6 +100,7 @@ function setVisual(t){
 }
 function reset() {
   clearTimeout(timer);
+  $(".landed").getAnimations().forEach(animation=>animation.cancel());
   stage.classList.remove("delivered");
 
   hint.textContent="Hold to try";
@@ -122,10 +125,14 @@ function finish(){
   stage.classList.add("delivered");
   const landing=$(".landed");
   if(!motion.matches) {
-    const height=stage.clientHeight;
+    // Start at the luminous screen, even when the layout has reflowed.
+    const screenBox=display.getBoundingClientRect();
+    const finalBox=landing.getBoundingClientRect();
+    const dx=screenBox.left+screenBox.width/2-finalBox.left-finalBox.width/2;
+    const dy=screenBox.top+screenBox.height/2-finalBox.top-finalBox.height/2;
     landing.animate([
-      {transform:`translate(-50%,${-.52*height}px) scale(.06)`,opacity:0},
-      {transform:`translate(-50%,${-.38*height}px) scale(.52)`,opacity:1,offset:.34},
+      {transform:`translate(calc(-50% + ${dx}px),calc(50% + ${dy}px)) scale(.06) rotate(-18deg)`,opacity:0},
+      {transform:`translate(calc(-50% + ${dx*.38}px),calc(50% + ${dy*.56}px)) scale(.52) rotate(-7deg)`,opacity:1,offset:.34},
       {transform:"translate(-50%,60%) scale(1.045)",opacity:1,offset:.76},
       {transform:"translate(-50%,50%) scale(1)",opacity:1}
     ],{duration:590, easing:"cubic-bezier(.18,.78,.32,1)"});
@@ -142,7 +149,7 @@ function cancel(){
   resume();
 }
 function afterTap(){
-  const ms = motion.matches ? 0 : Math.max(0,730-(performance.now()-start));
+  const ms = motion.matches ? 0 : Math.max(0,1050-(performance.now()-start));
   if(ms>0) pending=setTimeout(()=>{pending=null;finish()},ms);
   else finish();
 }
@@ -156,12 +163,13 @@ pad.addEventListener("pointercancel",cancel);
 pad.addEventListener("lostpointercapture",e=>{if(e.pointerId===pointer) cancel()});
 pad.addEventListener("pointerenter",loadFrames,{once:true});
 pad.addEventListener("pointermove",e=>{
-  if(e.pointerType!=="mouse")return;
+  if(e.pointerType!=="mouse"||motion.matches)return;
   const bounds=pad.getBoundingClientRect();
   targetX=clamp((e.clientX-bounds.left)/bounds.width)*2-1;
   targetY=1-clamp((e.clientY-bounds.top)/bounds.height)*2;
+  resume();
 });
-pad.addEventListener("pointerleave",()=>{targetX=targetY=0;});
+pad.addEventListener("pointerleave",()=>{targetX=targetY=0;resume();});
 pad.addEventListener("keydown",e=>{
   if(e.code==="Space"||e.key==="Enter"){e.preventDefault();if(!e.repeat)begin()}
   if(e.key==="Escape")cancel();
@@ -224,12 +232,19 @@ function tick(t) {
   if(!visible||document.hidden)return;
   const rate=motion.matches?1000:(held||press>0||t-releaseTime<900)?16:33;
   if(t-lastFrame>=rate) draw(t);
-  if(!motion.matches||held) handle=requestAnimationFrame(tick);
+  if(!motion.matches && (held || t<animateUntil)) handle=requestAnimationFrame(tick);
 }
+// Settle at rest. While the visitor is away, the page does no animation work.
 function resume(){
   if(!visible||document.hidden)return;
+  animateUntil=Math.max(animateUntil,performance.now()+2400);
+  clearTimeout(lowMotionTimer);
+  if(motion.matches){
+    draw(performance.now());
+    if(held)lowMotionTimer=setTimeout(resume,1000);
+    return;
+  }
   if(!handle) handle=requestAnimationFrame(tick);
-  if(motion.matches)draw(performance.now());
 }
 new ResizeObserver(fit).observe(document.body);
 new IntersectionObserver(entries=>{
