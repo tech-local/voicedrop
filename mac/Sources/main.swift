@@ -215,7 +215,7 @@ final class VoiceDrop: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
     menu.addItem(history.item)
     item(menu, "Copy Last Recording", last == nil ? nil : #selector(copyLast))
     item(menu, "Show Recordings in Finder", #selector(folder))
-    item(menu, "Moved to Bin after 7 days")
+    item(menu, "Moved to Bin after \(Clips.days) days")
     menu.addItem(.separator())
     item(menu, "Open at Login", #selector(login), check: SMAppService.mainApp.status == .enabled)
     item(menu, "Quit VoiceDrop", #selector(quit))

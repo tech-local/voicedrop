@@ -219,7 +219,7 @@ private func checkHandoff(in folder: URL, board: NSPasteboard) throws {
 
   precondition(clips.files().map(\.lastPathComponent) == [clip.lastPathComponent])
   var expired = Set<String>()
-  clips.prune(now: Date().addingTimeInterval(8 * 86400)) { expired.insert($0.lastPathComponent) }
+  clips.prune(now: Date().addingTimeInterval(31 * 86400)) { expired.insert($0.lastPathComponent) }
   precondition(expired == [clip.lastPathComponent, note.lastPathComponent])
   print("PASS · text or files by app, private transcript, failure keeps audio, both files expire")
 }
@@ -253,11 +253,17 @@ private func checkHistory(in folder: URL, board: NSPasteboard) throws {
   precondition(SavedNote(clip: spoken).text == words && SavedNote(clip: silent).text == nil)
 
   let list = rows()
-  precondition(list.count == 4 && list[0].isSectionHeader && list[2].isSectionHeader)
+  precondition(list.count == 4 && list[0].isSectionHeader && list[2].isSeparatorItem)
+  // Earlier days fold away and are read when opened.
+  let earlier = list[3].submenu!
+  precondition(list[3].isEnabled && earlier.items.isEmpty)
+  history.menuNeedsUpdate(earlier)
+  precondition(earlier.items.count == 1)
+  let quiet = earlier.items[0]
   precondition(list[1].isEnabled && list[1].title.contains("First line. Transcript: long"))
   precondition(list[1].title.hasSuffix("…") && !list[1].title.contains("\n"))
-  precondition(list[3].title.hasSuffix("No transcript"))
-  precondition(list[3].submenu!.items.map(\.title) == ["Copy Recording", "Show in Finder"])
+  precondition(quiet.title.hasSuffix("No transcript"))
+  precondition(quiet.submenu!.items.map(\.title) == ["Copy Recording", "Show in Finder"])
 
   choose(list[1], "Copy Transcript")
   precondition(board.string(forType: .string) == words)
@@ -267,10 +273,10 @@ private func checkHistory(in folder: URL, board: NSPasteboard) throws {
       .map { URL(string: $0)!.lastPathComponent } == [
         spoken.lastPathComponent, note.lastPathComponent,
       ])
-  choose(list[3], "Copy Recording")
+  choose(quiet, "Copy Recording")
   precondition(board.pasteboardItems?.count == 1)
   try FileManager.default.removeItem(at: silent)
-  choose(list[3], "Copy Recording")
+  choose(quiet, "Copy Recording")
   precondition(
     reports == [
       "Transcript copied", "Recording and transcript copied", "Recording copied",

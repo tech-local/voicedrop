@@ -133,7 +133,7 @@ final class SetupWindow: NSWindow {
 
     let privacy = NSTextField(
       labelWithString:
-        "Clips replace the clipboard and move to the Bin after 7 days on this Mac.")
+        "Clips replace the clipboard and move to the Bin after \(Clips.days) days on this Mac.")
     privacy.font = .systemFont(ofSize: 12)
     privacy.textColor = .secondaryLabelColor
     let options = Self.column([paste, privacy], spacing: 5)

@@ -8,6 +8,8 @@ struct Clip {
 }
 
 struct Clips {
+  // How long recordings and transcripts stay in History before they move to the Bin.
+  static let days = 30
   let folder: URL
   static let local = Clips(
     folder: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -96,7 +98,7 @@ struct Clips {
   ) {
     for url in files(includePending: true, includeTranscripts: true) {
       guard let date = try? url.resourceValues(forKeys: [.creationDateKey]).creationDate,
-        now.timeIntervalSince(date) > 7 * 86400
+        now.timeIntervalSince(date) > Double(Self.days) * 86400
       else { continue }
       try? trash(url)
     }

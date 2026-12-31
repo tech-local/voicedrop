@@ -57,9 +57,13 @@ struct SavedNote {
   }
 }
 
+// An earlier day. Its transcripts are only read when someone opens it.
+private final class DayMenu: NSMenu {
+  var clips: [URL] = []
+}
+
 // Recordings still on this Mac, newest first. Read when the menu opens, so it never goes stale.
 final class HistoryMenu: NSObject, NSMenuDelegate {
-  static let limit = 200
   let item = NSMenuItem(title: "History", action: nil, keyEquivalent: "")
   private let clips: Clips
   private let board: NSPasteboard
@@ -80,14 +84,34 @@ final class HistoryMenu: NSObject, NSMenuDelegate {
 
   func menuNeedsUpdate(_ menu: NSMenu) {
     menu.removeAllItems()
-    var day = ""
-    for clip in clips.files().prefix(Self.limit) {
+    if let earlier = menu as? DayMenu { return list(earlier.clips, in: earlier) }
+    var days: [(name: String, clips: [URL])] = []
+    for clip in clips.files() {
+      let name = SavedNote(clip: clip).day
+      if days.last?.name != name { days.append((name, [])) }
+      days[days.count - 1].clips.append(clip)
+    }
+    guard let latest = days.first else {
+      menu.addItem(NSMenuItem(title: "No Recordings Yet", action: nil, keyEquivalent: ""))
+      return
+    }
+    menu.addItem(.sectionHeader(title: latest.name))
+    list(latest.clips, in: menu)
+    if days.count > 1 { menu.addItem(.separator()) }
+    for day in days.dropFirst() {
+      let earlier = DayMenu()
+      earlier.clips = day.clips
+      earlier.delegate = self
+      let row = NSMenuItem(title: day.name, action: nil, keyEquivalent: "")
+      row.submenu = earlier
+      menu.addItem(row)
+    }
+  }
+
+  private func list(_ clips: [URL], in menu: NSMenu) {
+    for clip in clips {
       let note = SavedNote(clip: clip)
       let text = note.text
-      if note.day != day {
-        day = note.day
-        menu.addItem(.sectionHeader(title: day))
-      }
       let actions = NSMenu()
       if text != nil { add("Copy Transcript", #selector(copyText(_:)), clip, to: actions) }
       add(
@@ -97,9 +121,6 @@ final class HistoryMenu: NSObject, NSMenuDelegate {
       let row = NSMenuItem(title: note.title(text), action: nil, keyEquivalent: "")
       row.submenu = actions
       menu.addItem(row)
-    }
-    if menu.items.isEmpty {
-      menu.addItem(NSMenuItem(title: "No Recordings Yet", action: nil, keyEquivalent: ""))
     }
   }
 

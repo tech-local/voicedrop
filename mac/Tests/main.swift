@@ -40,7 +40,7 @@ guard Clips.local.folder.path.hasSuffix("/co.za.techlocal.voicedrop/Recordings")
 }
 precondition(
   Set(clips.files().map(\.lastPathComponent)) == [a.lastPathComponent, b.lastPathComponent])
-clips.prune(now: Date().addingTimeInterval(6 * 86400))
+clips.prune(now: Date().addingTimeInterval(29 * 86400))
 precondition(clips.files().count == 2)
 let mode =
   try FileManager.default.attributesOfItem(atPath: clips.folder.path)[.posixPermissions]
@@ -84,7 +84,7 @@ print(
   "PASS · native AAC codec supports the selected rate, one-second test tone encoded and reopened")
 
 var expired: [URL] = []
-clips.prune(now: Date().addingTimeInterval(8 * 86400)) { expired.append($0) }
+clips.prune(now: Date().addingTimeInterval(31 * 86400)) { expired.append($0) }
 precondition(
   Set(expired.map(\.lastPathComponent)) == [
     a.lastPathComponent, b.lastPathComponent, url.lastPathComponent,

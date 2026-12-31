@@ -8,7 +8,7 @@
 
 ## Try it
 
-[Download VoiceDrop.dmg](https://github.com/tech-local/voicedrop/releases/latest/download/VoiceDrop.dmg), open it and drag VoiceDrop to Applications. Launch it from there. Requires macOS 14 Sonoma or newer on Apple silicon or Intel. The app is signed by Tech Local and notarised by Apple. [Release notes and checksum](https://github.com/tech-local/voicedrop/releases/tag/v1.1.0).
+[Download VoiceDrop.dmg](https://github.com/tech-local/voicedrop/releases/latest/download/VoiceDrop.dmg), open it and drag VoiceDrop to Applications. Launch it from there. Requires macOS 14 Sonoma or newer on Apple silicon or Intel. The app is signed by Tech Local and notarised by Apple. [Release notes and checksum](https://github.com/tech-local/voicedrop/releases/tag/v1.1.1).
 
 1. Choose a shortcut and grant microphone access. Accessibility is optional. Without it, paste the file yourself with <kbd>⌘</kbd> + <kbd>V</kbd>.
 2. Focus a draft that accepts pasted audio files. Hold the shortcut and wait for the meter to move, especially with Bluetooth headphones.
@@ -37,8 +37,8 @@ While you hold the shortcut, your audio goes to ElevenLabs as you speak. On rele
 - VoiceDrop uses the system input and records locally. It makes no network requests unless you turn on transcription.
 - Each clip replaces the current clipboard. VoiceDrop does not read the previous contents.
 - Recordings are mono AAC at 24 kHz, up to 15 minutes. At the limit the file is copied for manual paste.
-- **History** in the waveform menu lists your recordings and transcripts, so you can copy them again.
-- Clips and transcripts over seven days old are moved to the Bin on launch and after new recordings. Use **Show Recordings in Finder** to keep a copy elsewhere.
+- **History** in the waveform menu lists your recordings and transcripts by day, so you can copy them again.
+- Clips and transcripts over 30 days old are moved to the Bin on launch and after new recordings. Use **Show Recordings in Finder** to keep a copy elsewhere.
 
 ## Development
 
