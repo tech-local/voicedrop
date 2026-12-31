@@ -8,15 +8,16 @@ func checkTranscription(in folder: URL, board: NSPasteboard) throws {
   checkLiveSession()
   checkResponses()
   try checkHandoff(in: folder, board: board)
+  try checkHistory(in: folder, board: board)
   try checkStreamRecorder(in: folder)
 }
 
 private func checkFnKey() {
   var gate = FnGate()
   func step(
-    _ held: Bool, _ now: TimeInterval, alone: Bool = true, key: TimeInterval = 0
+    _ held: Bool, _ now: TimeInterval, alone: Bool = true, key: TimeInterval = 0, esc: Bool = false
   ) -> FnGate.Change? {
-    gate.update(held: held, alone: alone, lastKey: key, now: now)
+    gate.update(held: held, alone: alone, lastKey: key, escape: esc, now: now)
   }
   precondition(step(true, 10) == nil && step(true, 10.1) == nil)
   precondition(step(true, 10.2) == .press && step(true, 10.3) == nil)
@@ -27,10 +28,15 @@ private func checkFnKey() {
   precondition(step(true, 30) == nil && step(true, 30.05, key: 30.04) == nil)
   precondition(step(true, 31, key: 30.04) == nil && !gate.isIdle)
   precondition(step(false, 32, key: 30.04) == nil && gate.isIdle)
-  // Fn–arrow after recording has started. Holding on must not start again.
+  // A key bumped during a recording must not end it.
   precondition(step(true, 40) == nil && step(true, 40.2) == .press)
-  precondition(step(true, 41, key: 40.9) == .combination && step(true, 42, key: 40.9) == nil)
-  precondition(step(false, 43, key: 40.9) == nil && gate.isIdle)
+  precondition(step(true, 41, key: 40.9) == nil && step(true, 42, key: 41.9) == nil)
+  precondition(step(false, 43, key: 41.9) == .release && gate.isIdle)
+  // Esc discards. Holding on must not start again.
+  precondition(step(true, 45) == nil && step(true, 45.2) == .press)
+  precondition(step(true, 46, key: 45.9, esc: true) == .escape)
+  precondition(step(true, 47, key: 45.9) == nil && step(false, 48, key: 45.9) == nil)
+  precondition(gate.isIdle)
   // Another modifier was already down.
   precondition(step(true, 50, alone: false) == nil && step(true, 51) == nil)
   precondition(step(false, 52) == nil && gate.isIdle)
@@ -38,7 +44,8 @@ private func checkFnKey() {
   precondition(step(true, 60, key: 59.99) == nil && step(true, 60.2, key: 59.99) == .press)
   gate.reset()
   precondition(gate.isIdle)
-  print("PASS · Fn alone, taps, Fn combinations before and during a recording, recent typing")
+  print(
+    "PASS · Fn alone, taps, Fn combinations, other keys and Esc during a recording, recent typing")
 }
 
 private func checkVocabulary(in folder: URL) throws {
@@ -183,7 +190,8 @@ private func checkHandoff(in folder: URL, board: NSPasteboard) throws {
   precondition(text.isText && text.pastes && text.warning == nil && text.stamp == board.changeCount)
   precondition(board.pasteboardItems?.count == 1 && board.string(forType: .fileURL) == nil)
   precondition(board.string(forType: .string) == "Check the Fn key.")
-  precondition(!FileManager.default.fileExists(atPath: note.path))
+  precondition(SavedNote(clip: clip).text == "Check the Fn key.")
+  try FileManager.default.removeItem(at: note)
 
   let files = Handoff.prepare(clip: clip, result: words, attach: true, board: board)!
   precondition(!files.isText && files.pastes && files.warning == nil)
@@ -214,6 +222,61 @@ private func checkHandoff(in folder: URL, board: NSPasteboard) throws {
   clips.prune(now: Date().addingTimeInterval(8 * 86400)) { expired.insert($0.lastPathComponent) }
   precondition(expired == [clip.lastPathComponent, note.lastPathComponent])
   print("PASS · text or files by app, private transcript, failure keeps audio, both files expire")
+}
+
+private func checkHistory(in folder: URL, board: NSPasteboard) throws {
+  let clips = Clips(folder: folder.appendingPathComponent("History"))
+  try clips.prepare()
+  var reports: [String] = []
+  let history = HistoryMenu(clips: clips, board: board) { text, _ in reports.append(text) }
+  let menu = history.item.submenu!
+  func rows() -> [NSMenuItem] {
+    history.menuNeedsUpdate(menu)
+    menu.update()
+    return menu.items
+  }
+  func choose(_ row: NSMenuItem, _ title: String) {
+    let action = row.submenu!.items.first { $0.title == title }!
+    _ = action.target!.perform(action.action!, with: action)
+  }
+  precondition(rows().map(\.title) == ["No Recordings Yet"])
+
+  func clip(_ stamp: String) throws -> URL {
+    let url = clips.folder.appendingPathComponent("VoiceDrop-\(stamp).m4a")
+    try Data("audio".utf8).write(to: url)
+    return url
+  }
+  let silent = try clip("2026-01-02-090807-AAAAAAAA")
+  let spoken = try clip("2026-01-03-101112-BBBBBBBB")
+  let words = "First line.\nTranscript:\n\n" + String(repeating: "long ", count: 30) + "end."
+  let note = try SavedNote(clip: spoken).save(Transcript(text: words, model: Transcriber.live))
+  precondition(SavedNote(clip: spoken).text == words && SavedNote(clip: silent).text == nil)
+
+  let list = rows()
+  precondition(list.count == 4 && list[0].isSectionHeader && list[2].isSectionHeader)
+  precondition(list[1].isEnabled && list[1].title.contains("First line. Transcript: long"))
+  precondition(list[1].title.hasSuffix("…") && !list[1].title.contains("\n"))
+  precondition(list[3].title.hasSuffix("No transcript"))
+  precondition(list[3].submenu!.items.map(\.title) == ["Copy Recording", "Show in Finder"])
+
+  choose(list[1], "Copy Transcript")
+  precondition(board.string(forType: .string) == words)
+  choose(list[1], "Copy Recording and Transcript")
+  precondition(
+    board.pasteboardItems?.compactMap { $0.string(forType: .fileURL) }
+      .map { URL(string: $0)!.lastPathComponent } == [
+        spoken.lastPathComponent, note.lastPathComponent,
+      ])
+  choose(list[3], "Copy Recording")
+  precondition(board.pasteboardItems?.count == 1)
+  try FileManager.default.removeItem(at: silent)
+  choose(list[3], "Copy Recording")
+  precondition(
+    reports == [
+      "Transcript copied", "Recording and transcript copied", "Recording copied",
+      "File no longer available",
+    ])
+  print("PASS · history by day, transcripts and files copied again, missing files reported")
 }
 
 private func checkStreamRecorder(in folder: URL) throws {

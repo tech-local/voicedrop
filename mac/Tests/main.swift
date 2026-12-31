@@ -110,7 +110,7 @@ let accessible = ShortcutChoice.pick(preferred, voiceOver: true) {
 }
 precondition(accessible == nil && attempted == [.controlShiftSpace, .controlShiftM])
 for choice in ShortcutChoice.allCases {
-  let escapes = choice == .fn ? 1 : 4
+  let escapes = choice == .fn ? 2 : 4
   precondition(
     choice.escapeModifiers.count == escapes && Set(choice.escapeModifiers).count == escapes)
   precondition(choice.escapeModifiers.contains(0))

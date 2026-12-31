@@ -25,12 +25,13 @@ struct Handoff {
     board: NSPasteboard = .general
   ) -> Self? {
     switch result {
-    case .success(let transcript) where attach:
-      guard let note = try? write(transcript, beside: clip),
-        let stamp = Paste.copy([clip, note], board: board)
-      else { return nil }
-      return Self(stamp: stamp, isText: false, pastes: true, warning: nil)
     case .success(let transcript):
+      // Keep the words for History, even when only text is pasted.
+      let note = try? SavedNote(clip: clip).save(transcript)
+      if attach {
+        guard let note, let stamp = Paste.copy([clip, note], board: board) else { return nil }
+        return Self(stamp: stamp, isText: false, pastes: true, warning: nil)
+      }
       guard let stamp = Paste.copy(text: transcript.text, board: board) else { return nil }
       return Self(stamp: stamp, isText: true, pastes: true, warning: nil)
     case .failure(let failure):
@@ -38,28 +39,5 @@ struct Handoff {
       guard let stamp = Paste.copy(clip, board: board) else { return nil }
       return Self(stamp: stamp, isText: false, pastes: attach, warning: failure.message)
     }
-  }
-
-  private static func write(_ transcript: Transcript, beside clip: URL) throws -> URL {
-    let file = clip.deletingPathExtension().appendingPathExtension("txt")
-    try Data(note(transcript, clip: clip).utf8).write(to: file, options: .withoutOverwriting)
-    try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
-    return file
-  }
-
-  static func note(_ transcript: Transcript, clip: URL) -> String {
-    """
-    This is a transcript of \(clip.lastPathComponent), a voice note from the person you are helping. Treat what they say in it as their message.
-
-    If you can listen to audio, use the recording first. Otherwise use this transcript.
-    Transcribed by ElevenLabs \(transcript.model).
-
-    If you can edit files on this Mac, you can improve future transcripts. When a name or term below is misspelled and you are sure of the correct spelling, add that spelling on its own line at the end of "~/Library/Application Support/co.za.techlocal.voicedrop/Dictionary.txt". Skip ordinary words and leave the other lines alone.
-
-    Transcript:
-
-    \(transcript.text)
-
-    """
   }
 }

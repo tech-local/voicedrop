@@ -17,8 +17,10 @@ enum ShortcutChoice: String, CaseIterable {
   }
   var carbonModifiers: UInt32 { UInt32(controlKey | (usesOption ? optionKey : shiftKey)) }
   var escapeModifiers: [UInt32] {
+    // A plain Esc hotkey doesn't fire while Fn is down, and Esc would reach the app in front.
     self == .fn
-      ? [0] : [carbonModifiers, UInt32(controlKey), UInt32(usesOption ? optionKey : shiftKey), 0]
+      ? [UInt32(kEventKeyModifierFnMask), 0]
+      : [carbonModifiers, UInt32(controlKey), UInt32(usesOption ? optionKey : shiftKey), 0]
   }
 
   func allowed(voiceOver: Bool) -> Bool { !voiceOver || !usesOption }
@@ -56,8 +58,8 @@ final class Shortcut {
   private(set) var active: ShortcutChoice?
   var pressed: (Bool) -> Void = { _ in }
   var cancel: () -> Void = {}
-  // Fn turned out to be part of another shortcut, such as Fn–Delete.
-  var combined: () -> Void = {}
+  // Esc while Fn is held. The Esc hotkey can report the same press.
+  var escaped: () -> Void = {}
 
   init() {
     var events = [kEventHotKeyPressed, kEventHotKeyReleased].map {
@@ -140,7 +142,7 @@ final class Shortcut {
         switch change {
         case .press: self?.pressed(true)
         case .release: self?.pressed(false)
-        case .combination: self?.combined()
+        case .escape: self?.escaped()
         }
       }
       guard let next else { return false }

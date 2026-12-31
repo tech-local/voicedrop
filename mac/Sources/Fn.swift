@@ -1,9 +1,10 @@
 import AppKit
 import Carbon
 
-// Fn is also part of Fn–Delete, Fn–arrows and system shortcuts. Record only when it is held alone.
+// Fn is also part of Fn–Delete, Fn–arrows and system shortcuts. Start only when it is held alone.
+// After that other keys are ignored, so a bumped key can't lose a note. Only Esc discards one.
 struct FnGate {
-  enum Change { case press, release, combination }
+  enum Change { case press, release, escape }
   private enum State: Equatable {
     case idle
     case waiting(TimeInterval)
@@ -15,7 +16,7 @@ struct FnGate {
   var isIdle: Bool { state == .idle }
 
   mutating func update(
-    held: Bool, alone: Bool, lastKey: TimeInterval, now: TimeInterval
+    held: Bool, alone: Bool, lastKey: TimeInterval, escape: Bool, now: TimeInterval
   ) -> Change? {
     switch state {
     case .idle:
@@ -34,9 +35,9 @@ struct FnGate {
         state = .idle
         return .release
       }
-      if lastKey > start {
+      if escape && lastKey > start {
         state = .ignored
-        return .combination
+        return .escape
       }
     case .ignored:
       if !held { state = .idle }
@@ -47,7 +48,7 @@ struct FnGate {
   mutating func reset() { state = .idle }
 }
 
-// Carbon can't register a bare modifier. This watches modifier changes only, never typed keys.
+// Carbon can't register a bare modifier. This watches modifiers and Esc, never typed keys.
 final class FnKey {
   private var monitors: [Any] = []
   private var gate = FnGate()
@@ -86,7 +87,8 @@ final class FnKey {
     // How long ago any key went down, not which one. Hardware only, so our own ⌘V doesn't count.
     let quiet = CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: .keyDown)
     let change = gate.update(
-      held: held, alone: flags.isDisjoint(with: others), lastKey: now - quiet, now: now)
+      held: held, alone: flags.isDisjoint(with: others), lastKey: now - quiet,
+      escape: CGEventSource.keyState(.hidSystemState, key: CGKeyCode(kVK_Escape)), now: now)
     if gate.isIdle {
       poll?.invalidate()
       poll = nil

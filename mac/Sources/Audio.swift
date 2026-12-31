@@ -40,12 +40,15 @@ struct Clips {
     }
     try manager.setAttributes(attributes, ofItemAtPath: folder.path)
   }
-  func newURL() -> URL {
+  static let stamp: DateFormatter = {
     let f = DateFormatter()
     f.locale = Locale(identifier: "en_US_POSIX")
     f.dateFormat = "yyyy-MM-dd-HHmmss"
-    return folder.appendingPathComponent(
-      "VoiceDrop-\(f.string(from: Date()))-\(UUID().uuidString.prefix(8)).m4a")
+    return f
+  }()
+  func newURL() -> URL {
+    folder.appendingPathComponent(
+      "VoiceDrop-\(Self.stamp.string(from: Date()))-\(UUID().uuidString.prefix(8)).m4a")
   }
   func pendingURL() -> URL {
     folder.appendingPathComponent(".VoiceDrop-\(UUID().uuidString).m4a")

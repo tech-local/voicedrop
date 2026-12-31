@@ -26,7 +26,9 @@ final class VoiceDrop: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
   private var jobs: [Job] = []
   private var transcriber: Transcriber?
   private var apiKey: String?
-  private var transcript: String?
+  private lazy var history = HistoryMenu { [weak self] text, copied in
+    self?.badge.flash(text, warning: !copied)
+  }
   private var voiceOverChange: NSKeyValueObservation?
   private var shortcutNote: String?
   private var window: SetupWindow?
@@ -55,7 +57,7 @@ final class VoiceDrop: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
     NSApp.mainMenu = Self.editMenu()
     key.pressed = { [weak self] in self?.keyChanged($0) }
     key.cancel = { [weak self] in self?.cancel() }
-    key.combined = { [weak self] in
+    key.escaped = { [weak self] in
       if self?.hold.isRecording == true { self?.cancel() }
     }
     let space = NSWorkspace.shared.notificationCenter
@@ -208,8 +210,9 @@ final class VoiceDrop: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
         menu.items.last?.representedObject = id
       }
       item(menu, "Edit Dictionary…", #selector(openDictionary))
-      item(menu, "Copy Last Transcript", transcript == nil ? nil : #selector(copyTranscript))
+      item(menu, "Copy Last Transcript", lastText == nil ? nil : #selector(copyTranscript))
     }
+    menu.addItem(history.item)
     item(menu, "Copy Last Recording", last == nil ? nil : #selector(copyLast))
     item(menu, "Show Recordings in Finder", #selector(folder))
     item(menu, "Moved to Bin after 7 days")
@@ -366,8 +369,10 @@ final class VoiceDrop: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
     badge.flash("Can’t open Dictionary", warning: true)
   }
 
+  private var lastText: String? { last.flatMap { SavedNote(clip: $0).text } }
+
   @objc private func copyTranscript() {
-    if let transcript, Paste.copy(text: transcript) != nil { badge.flash("Transcript copied") }
+    if let text = lastText, Paste.copy(text: text) != nil { badge.flash("Transcript copied") }
   }
 
   @objc private func copyLast() {
@@ -400,7 +405,8 @@ final class VoiceDrop: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
     guard capture != nil else { return .terminateNow }
     terminating = true
-    cancel()
+    destination = nil
+    stop()
     return .terminateLater
   }
 
@@ -411,10 +417,12 @@ final class VoiceDrop: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
     for job in jobs where job.target?.pid != pid { job.target = nil }
   }
 
+  // Sleep or a locked screen ends a recording. Keep it, but don't paste into whatever comes next.
   @objc private func interrupt() {
     key.reset()
-    dropJobs()
-    cancel()
+    destination = nil
+    jobs.forEach { $0.target = nil }
+    stop()
   }
 
   @objc private func cancel() {
@@ -489,15 +497,15 @@ final class VoiceDrop: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
     let live = transcriber
     transcriber = nil
     if wasRecording { clearRecordingUI() }
+    if result == .discard, let clip { try? FileManager.default.removeItem(at: clip.url) }
+    // Quitting keeps the recording in History, without waiting for its words.
+    if terminating {
+      live?.cancel()
+      return NSApp.reply(toApplicationShouldTerminate: true)
+    }
     if result == .discard {
       live?.cancel()
-      if let clip { try? FileManager.default.removeItem(at: clip.url) }
-      if terminating {
-        NSApp.reply(toApplicationShouldTerminate: true)
-      } else {
-        badge.flash("Cancelled", symbol: "xmark", seconds: 1)
-      }
-      return
+      return badge.flash("Cancelled", symbol: "xmark", seconds: 1)
     }
     guard let clip else {
       live?.cancel()
@@ -526,7 +534,6 @@ final class VoiceDrop: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
 
   private func deliver(_ job: Job, _ result: Result<Transcript, TranscriptFailure>) {
     guard jobs.contains(where: { $0 === job }) else { return }
-    if case .success(let found) = result { transcript = found.text }
     let app = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
     guard
       let handoff = Handoff.prepare(

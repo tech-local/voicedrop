@@ -1,4 +1,4 @@
-// One recording at a time. Escape and session locks also cancel a clip still being finalised.
+// One recording at a time. Escape also cancels a clip still being finalised.
 enum Hold {
   case idle, recording, released, cancelling
   enum Result { case paste, copy, discard }
