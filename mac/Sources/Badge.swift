@@ -14,6 +14,9 @@ struct SignalMeter {
   private(set) var phase = Phase.starting
   private(set) var peaks = [CGFloat](repeating: 0, count: 22)
   private(set) var hasSignal = false
+  // About a second of readings, one every 40 ms.
+  private static let patience = 25
+  private var missed = 0
 
   static func detected(_ seconds: Double, peak: Float) -> Bool {
     seconds.isFinite && seconds > 0.04 && peak.isFinite && peak > -115 && peak <= 0
@@ -22,12 +25,13 @@ struct SignalMeter {
   mutating func sample(_ seconds: Double, average: Float, peak: Float) {
     let detected = Self.detected(seconds, peak: peak)
     hasSignal = hasSignal || detected
+    missed = detected ? 0 : missed + 1
     let power = 0.62 * average + 0.38 * peak
     peaks.removeFirst()
     peaks.append(detected && power.isFinite ? CGFloat(min(1, max(0, (power + 68) / 58))) : 0)
     if !hasSignal && seconds < 1.5 {
       phase = .starting
-    } else if !detected && peaks.allSatisfy({ $0 == 0 }) {
+    } else if !hasSignal || missed >= Self.patience {
       phase = .silent
     } else {
       phase = .live

@@ -153,11 +153,27 @@ for i in 1...35 {
   signal.sample(1.84 + Double(i) * 0.04, average: -160, peak: -160)
 }
 precondition(signal.phase == .silent && signal.hasSignal && signal.peaks.allSatisfy { $0 == 0 })
+// A built-in mic can open with a faint blip and a moment of pure silence. Don't call that lost.
+var opening = SignalMeter()
+for (i, peak) in ([-160, -84, -160, -160, -90, -45] as [Float]).enumerated() {
+  opening.sample(Double(i + 1) * 0.04, average: peak, peak: peak)
+  guard opening.phase == (i == 0 ? .starting : .live) else {
+    print("FAIL · the meter changes state while the microphone opens")
+    exit(1)
+  }
+}
+// A stalled mic stops the clock too, so loss is judged by missed readings.
+for i in 1...25 {
+  opening.sample(0.24, average: -160, peak: -160)
+  precondition(opening.phase == (i < 25 ? .live : .silent))
+}
+opening.sample(0.28, average: -40, peak: -30)
+precondition(opening.phase == .live)
 precondition(SignalMeter.detected(0, peak: 0) == false)
 precondition(!SignalMeter.detected(5, peak: .nan))
 precondition(!SignalMeter.detected(.infinity, peak: -10) && clockText(.nan) == "0:00")
 precondition(SignalMeter.detected(0.6, peak: -30))
-print("PASS · Bluetooth warm-up, silence, real signal, bad readings and signal loss")
+print("PASS · Bluetooth warm-up, opening blip, silence, real signal, bad readings and signal loss")
 
 for modifier in [CGEventFlags.maskAlternate, .maskControl, .maskShift, .maskCommand] {
   precondition(Paste.readiness(flags: modifier, elapsed: 0.15) == .wait)
