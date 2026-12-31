@@ -35,12 +35,43 @@ struct SignalMeter {
   }
 }
 
-private final class BadgeView: NSView {
+final class BadgeView: NSView {
   var tint = coral
   var glyph = "mic.fill"
   var detail: String?
   var elapsed: Double = 0
   var meter = SignalMeter()
+
+  // Start on the meter, flat until there is sound, so nothing is swapped out as the mic opens.
+  func begin() {
+    tint = coral
+    glyph = "mic.fill"
+    detail = nil
+    elapsed = 0
+    meter = SignalMeter()
+    needsDisplay = true
+  }
+
+  func waiting() {
+    tint = .systemOrange
+    detail = "Starting microphone…"
+    needsDisplay = true
+  }
+
+  // Returns what VoiceOver should say when the state changes.
+  func sample(_ seconds: Double, average: Float, peak: Float) -> String? {
+    let previous = meter.phase
+    meter.sample(seconds, average: average, peak: peak)
+    elapsed = seconds
+    guard meter.phase != .starting else { return nil }
+    let live = meter.phase == .live
+    tint = live ? coral : .systemOrange
+    detail = live ? nil : "No signal   " + clockText(seconds)
+    needsDisplay = true
+    guard meter.phase != previous else { return nil }
+    return live ? "Recording" : "No microphone signal"
+  }
+
   override func draw(_ dirtyRect: NSRect) {
     let region = NSBezierPath(
       roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: bounds.height / 2,
@@ -90,7 +121,8 @@ final class Badge {
     contentRect: NSRect(x: 0, y: 0, width: 244, height: 54),
     styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
   private let view = BadgeView()
-  private var hide: DispatchWorkItem?
+  // One scheduled change at a time, either the slow microphone notice or hiding the badge.
+  private var pending: DispatchWorkItem?
   init() {
     panel.contentView = view
     panel.isOpaque = false
@@ -107,8 +139,8 @@ final class Badge {
     panel.animationBehavior = .none
   }
   private func show(width: CGFloat = 244) {
-    hide?.cancel()
-    hide = nil
+    pending?.cancel()
+    pending = nil
     let screen = NSScreen.main ?? NSScreen.screens.first
     guard let rect = screen?.visibleFrame else { return }
     panel.setFrame(
@@ -126,30 +158,25 @@ final class Badge {
         .announcement: message, .priority: NSAccessibilityPriorityLevel.high.rawValue,
       ])
   }
+  private func later(_ seconds: Double, _ change: @escaping () -> Void) {
+    let task = DispatchWorkItem(block: change)
+    pending = task
+    DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: task)
+  }
+  // Most mics open too quickly to read about it. Explain only a slow one, such as Bluetooth.
   func warm() {
-    view.tint = .systemOrange
-    view.glyph = "mic.fill"
-    view.detail = "Starting microphone…"
-    view.meter = SignalMeter()
+    view.begin()
     show()
-    announce("Starting microphone")
+    later(0.6) { [weak self] in
+      self?.view.waiting()
+      self?.announce("Starting microphone")
+    }
   }
   func update(_ seconds: Double, _ db: Float, _ peak: Float) {
-    let previous = view.meter.phase
-    view.meter.sample(seconds, average: db, peak: peak)
-    view.elapsed = seconds
-    switch view.meter.phase {
-    case .starting: return
-    case .live:
-      view.tint = coral
-      view.detail = nil
-      if previous != .live { announce("Recording") }
-    case .silent:
-      view.tint = .systemOrange
-      view.detail = "No signal   " + clockText(seconds)
-      if previous != .silent { announce("No microphone signal") }
-    }
-    view.needsDisplay = true
+    let news = view.sample(seconds, average: db, peak: peak)
+    guard view.meter.phase != .starting else { return }
+    pending?.cancel()
+    if let news { announce(news) }
   }
   func flash(
     _ text: String, symbol: String = "checkmark", warning: Bool = false, seconds: Double = 1.65
@@ -162,8 +189,6 @@ final class Badge {
     ]).width
     show(width: max(176, ceil(width) + 78))
     announce(text)
-    let task = DispatchWorkItem { [weak self] in self?.panel.orderOut(nil) }
-    hide = task
-    DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: task)
+    later(seconds) { [weak self] in self?.panel.orderOut(nil) }
   }
 }
