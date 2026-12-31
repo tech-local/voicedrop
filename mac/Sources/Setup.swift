@@ -233,6 +233,8 @@ final class SetupWindow: NSWindow {
     field.setAccessibilityLabel("ElevenLabs API key")
     alert.accessoryView = field
     alert.window.initialFirstResponder = field
+    // An open key request must not stop someone quitting, logging out or updating.
+    alert.window.preventsApplicationTerminationWhenModal = false
     return (alert, field)
   }
 

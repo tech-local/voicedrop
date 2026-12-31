@@ -76,6 +76,7 @@ func checkSetup() {
     let (alert, field) = SetupWindow.keyRequest(saved: saved)
     precondition(alert.informativeText.contains("sends your audio and dictionary to ElevenLabs"))
     precondition(alert.buttons.map(\.title).contains("Remove Key") == saved)
+    precondition(!alert.window.preventsApplicationTerminationWhenModal)
     precondition(field.stringValue.isEmpty && field.accessibilityLabel() == "ElevenLabs API key")
   }
   print(
