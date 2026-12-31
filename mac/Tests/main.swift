@@ -110,15 +110,22 @@ let accessible = ShortcutChoice.pick(preferred, voiceOver: true) {
 }
 precondition(accessible == nil && attempted == [.controlShiftSpace, .controlShiftM])
 for choice in ShortcutChoice.allCases {
-  precondition(choice.escapeModifiers.count == 4 && Set(choice.escapeModifiers).count == 4)
+  let escapes = choice == .fn ? 1 : 4
+  precondition(
+    choice.escapeModifiers.count == escapes && Set(choice.escapeModifiers).count == escapes)
   precondition(choice.escapeModifiers.contains(0))
   precondition(choice.isHeld(in: choice.modifiers))
   precondition(!choice.isHeld(in: .maskControl))
-  precondition(!choice.isHeld(in: choice.modifiers.subtracting(.maskControl)))
+  precondition(choice == .fn || !choice.isHeld(in: choice.modifiers.subtracting(.maskControl)))
   precondition(!choice.isHeld(in: []))
 }
 print(
   "PASS · preferred shortcut, conflict fallback, VoiceOver, Escape and either modifier released")
+
+// Fn is only ever chosen on purpose.
+precondition(ShortcutChoice.pick(.fn, voiceOver: false) { _ in true } == .fn)
+precondition(ShortcutChoice.pick(.fn, voiceOver: false) { $0 != .fn } == .controlOptionSpace)
+precondition(ShortcutChoice.pick(preferred, voiceOver: false) { $0 == .fn } == nil)
 
 var hold = Hold()
 precondition(!hold.stop() && !hold.stop(discard: true))
@@ -209,6 +216,7 @@ let unknown = Focus<Int>(pid: 10, window: nil, field: nil)
 precondition(!unknown.matches(unknown))
 print("PASS · automatic stop racing key release, stale paste, changed or unavailable focus")
 
+try checkTranscription(in: temp, board: board)
 if CommandLine.arguments.contains("--ui") { checkSetup() }
 
 var gate = ShortcutLatch()

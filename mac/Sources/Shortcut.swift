@@ -2,18 +2,23 @@ import AppKit
 import Carbon
 
 enum ShortcutChoice: String, CaseIterable {
-  case controlOptionSpace, controlShiftSpace, controlShiftM, controlOptionM
+  case controlOptionSpace, controlShiftSpace, controlShiftM, controlOptionM, fn
 
   private var usesOption: Bool { self == .controlOptionSpace || self == .controlOptionM }
   private var space: Bool { self == .controlOptionSpace || self == .controlShiftSpace }
   private var key: String { space ? "Space" : "M" }
-  var name: String { (usesOption ? "⌃⌥" : "⌃⇧") + key }
-  var spoken: String { (usesOption ? "Control Option " : "Control Shift ") + key }
+  var name: String { self == .fn ? "Fn" : (usesOption ? "⌃⌥" : "⌃⇧") + key }
+  var spoken: String {
+    self == .fn ? "Fn (Globe)" : (usesOption ? "Control Option " : "Control Shift ") + key
+  }
   var code: UInt32 { UInt32(space ? kVK_Space : kVK_ANSI_M) }
-  var modifiers: CGEventFlags { [.maskControl, usesOption ? .maskAlternate : .maskShift] }
+  var modifiers: CGEventFlags {
+    self == .fn ? .maskSecondaryFn : [.maskControl, usesOption ? .maskAlternate : .maskShift]
+  }
   var carbonModifiers: UInt32 { UInt32(controlKey | (usesOption ? optionKey : shiftKey)) }
   var escapeModifiers: [UInt32] {
-    [carbonModifiers, UInt32(controlKey), UInt32(usesOption ? optionKey : shiftKey), 0]
+    self == .fn
+      ? [0] : [carbonModifiers, UInt32(controlKey), UInt32(usesOption ? optionKey : shiftKey), 0]
   }
 
   func allowed(voiceOver: Bool) -> Bool { !voiceOver || !usesOption }
@@ -22,7 +27,8 @@ enum ShortcutChoice: String, CaseIterable {
   static func pick(
     _ preferred: Self, voiceOver: Bool, register: (Self) -> Bool
   ) -> Self? {
-    let options = [preferred] + allCases.filter { $0 != preferred }
+    // Fn needs Accessibility and may belong to another dictation app. Never fall back to it.
+    let options = [preferred] + allCases.filter { $0 != preferred && $0 != .fn }
     return options.first { $0.allowed(voiceOver: voiceOver) && register($0) }
   }
 }
@@ -46,9 +52,12 @@ final class Shortcut {
   private var releaseCheck: Timer?
   private var shortcut: (id: UInt32, ref: EventHotKeyRef)?
   private var escapes: [UInt32: EventHotKeyRef] = [:]
+  private var fn: FnKey?
   private(set) var active: ShortcutChoice?
   var pressed: (Bool) -> Void = { _ in }
   var cancel: () -> Void = {}
+  // Fn turned out to be part of another shortcut, such as Fn–Delete.
+  var combined: () -> Void = {}
 
   init() {
     var events = [kEventHotKeyPressed, kEventHotKeyReleased].map {
@@ -98,6 +107,7 @@ final class Shortcut {
     releaseCheck?.invalidate()
     releaseCheck = nil
     latch.reset()
+    fn?.reset()
   }
 
   private func register(_ code: UInt32, _ flags: UInt32) -> (id: UInt32, ref: EventHotKeyRef)? {
@@ -115,6 +125,9 @@ final class Shortcut {
 
   func configure(preferred: ShortcutChoice, voiceOver: Bool) {
     if active?.allowed(voiceOver: voiceOver) == false { clear() }
+    if active == .fn && !AXIsProcessTrusted() { clear() }
+    // Keep the working shortcut while Fn waits for Accessibility.
+    if preferred == .fn, active != nil, !select(.fn, voiceOver: voiceOver) { return }
     _ = ShortcutChoice.pick(preferred, voiceOver: voiceOver) { select($0, voiceOver: voiceOver) }
   }
 
@@ -122,6 +135,20 @@ final class Shortcut {
   func select(_ choice: ShortcutChoice, voiceOver: Bool) -> Bool {
     guard choice.allowed(voiceOver: voiceOver) else { return false }
     if choice == active { return true }
+    if choice == .fn {
+      let next = FnKey { [weak self] change in
+        switch change {
+        case .press: self?.pressed(true)
+        case .release: self?.pressed(false)
+        case .combination: self?.combined()
+        }
+      }
+      guard let next else { return false }
+      clear()
+      fn = next
+      active = .fn
+      return true
+    }
     guard let next = register(choice.code, choice.carbonModifiers) else { return false }
     clear()
     shortcut = next
@@ -145,6 +172,7 @@ final class Shortcut {
     allowEscape(false)
     if let shortcut { UnregisterEventHotKey(shortcut.ref) }
     shortcut = nil
+    fn = nil
     active = nil
   }
 

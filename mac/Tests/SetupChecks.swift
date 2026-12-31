@@ -19,17 +19,17 @@ func checkSetup() {
   for appearance in [NSAppearance.Name.aqua, .darkAqua] {
     window.appearance = NSAppearance(named: appearance)
     for mic in [AVAuthorizationStatus.notDetermined, .authorized, .denied, .restricted] {
-      for (active, voiceOver) in [
-        (ShortcutChoice?.some(.controlOptionSpace), false), (.controlShiftSpace, true),
-        (nil, false),
+      for (active, voiceOver, note) in [
+        (ShortcutChoice?.some(.controlOptionSpace), false, String?.none),
+        (.controlShiftSpace, true, nil),
+        (.fn, false, "Set 🌐 to Do Nothing in Settings."),
+        (nil, false, "All busy. Choose a shortcut to retry."),
       ] {
-        for paste in [true, false] {
+        for (paste, transcribing) in [(true, false), (true, true), (false, false), (false, true)] {
           let state = SetupStatus(
             microphone: mic, pasteOnRelease: paste, trusted: mic == .authorized,
-            pasteRequested: mic == .denied)
-          window.refresh(
-            state, active: active, voiceOver: voiceOver,
-            note: active == nil ? "All busy. Choose a shortcut to retry." : nil)
+            pasteRequested: mic == .denied, transcribing: transcribing)
+          window.refresh(state, active: active, voiceOver: voiceOver, note: note)
           window.layoutIfNeeded()
           window.contentView!.layoutSubtreeIfNeeded()
           inspect(window.contentView!)
@@ -40,6 +40,11 @@ func checkSetup() {
           precondition(window.paste.state == (paste ? .on : .off))
           precondition(window.microphone.accessibilityLabel()?.contains("Microphone") == true)
           precondition(window.accessibility.accessibilityLabel()?.contains("Accessibility") == true)
+          precondition(window.transcription.isEnabled)
+          precondition(
+            window.transcription.accessibilityLabel()?.contains("Transcription") == true)
+          precondition(
+            window.transcription.accessibilityHelp()?.contains("ElevenLabs") == transcribing)
           if !window.microphone.isEnabled || window.accessibility.isEnabled != paste {
             print("FAIL · granted permissions should allow opening settings")
             exit(1)
@@ -48,7 +53,14 @@ func checkSetup() {
       }
     }
   }
+  // Nobody can turn this on without being told where the audio goes.
+  for saved in [false, true] {
+    let (alert, field) = SetupWindow.keyRequest(saved: saved)
+    precondition(alert.informativeText.contains("sends your audio and dictionary to ElevenLabs"))
+    precondition(alert.buttons.map(\.title).contains("Remove Key") == saved)
+    precondition(field.stringValue.isEmpty && field.accessibilityLabel() == "ElevenLabs API key")
+  }
   print(
-    "PASS · 48 offscreen light/dark setup states, control labels, VoiceOver, permissions and layout"
+    "PASS · 128 offscreen light/dark setup states, control labels, VoiceOver, permissions and layout"
   )
 }

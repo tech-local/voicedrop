@@ -14,9 +14,9 @@
 2. Focus a draft that accepts pasted audio files. Hold the shortcut and wait for the meter to move, especially with Bluetooth headphones.
 3. Speak, then release all the keys. Review your note before sending. Press <kbd>Esc</kbd> while recording to cancel.
 
-Your existing Fn dictation shortcut stays available. If the default shortcut is taken, VoiceDrop tries an alternative. The waveform menu shows the active keys and lets you change them, recover the last recording or open at login.
+Your existing Fn dictation shortcut stays available. To use Fn for VoiceDrop instead, choose it in the setup window, allow Accessibility and turn it off in your other dictation app. If the default shortcut is taken, VoiceDrop tries an alternative. The waveform menu shows the active keys and lets you change them, recover the last recording or open at login.
 
-<img src=".github/setup.png" width="546" alt="VoiceDrop setup window with the shortcut, microphone, accessibility and paste controls">
+<img src=".github/setup.png" width="546" alt="VoiceDrop setup window with the shortcut, microphone, accessibility, transcription and paste controls">
 
 ## What gets pasted?
 
@@ -24,12 +24,20 @@ A file, with the sound intact. If you switch apps, the destination changes, or y
 
 We’ve tested a voice note in the Codex desktop app with an audio-capable model. T3 Code accepted a file in a draft, but that doesn’t guarantee its provider sends the audio to the model. Try [these three notes](docs/assets/three-notes.m4a) and ask which way the pitch goes.
 
+## Optional transcription
+
+Transcription is off until you turn it on. Choose **Transcription** in the setup window and add your own [ElevenLabs](https://elevenlabs.io/) API key. The key stays in your keychain. ElevenLabs may charge your account.
+
+While you hold the shortcut, your audio goes to ElevenLabs as you speak. On release, VoiceDrop pastes plain text. In AI apps such as Codex and Claude it pastes two files, the recording and a transcript. The transcript asks the model to use the recording first if it can listen. To change this for the app in front, use **Attach Recording in…** in the waveform menu. If transcription fails, VoiceDrop still copies the recording.
+
+**Edit Dictionary…** opens a list of names and terms, one per line. The newest 100 are sent as spelling hints. The transcript also asks AI agents that can edit files on your Mac to add names it got wrong.
+
 ## On your Mac
 
-- VoiceDrop uses the system input, records locally and makes no network requests.
+- VoiceDrop uses the system input and records locally. It makes no network requests unless you turn on transcription.
 - Each clip replaces the current clipboard. VoiceDrop does not read the previous contents.
 - Recordings are mono AAC at 24 kHz, up to 15 minutes. At the limit the file is copied for manual paste.
-- Clips over seven days old are moved to the Bin on launch and after new recordings. Use **Show Recordings in Finder** to keep a copy elsewhere.
+- Clips and transcripts over seven days old are moved to the Bin on launch and after new recordings. Use **Show Recordings in Finder** to keep a copy elsewhere.
 
 ## Development
 

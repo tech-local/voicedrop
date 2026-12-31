@@ -7,11 +7,13 @@ struct SetupStatus: Equatable {
     case settings = "Open Settings…"
     case granted = "Manage…"
     case off = "Off"
+    case setUp = "Set Up…"
   }
   var microphone: AVAuthorizationStatus
   var pasteOnRelease: Bool
   var trusted: Bool
   var pasteRequested = false
+  var transcribing = false
 
   var instructions: String {
     let start = "Hold your shortcut and wait for the meter to move.\n"
@@ -47,27 +49,40 @@ struct SetupStatus: Equatable {
   var pasteDetail: String {
     switch pasteAction {
     case .granted: return "Allowed. VoiceDrop presses ⌘V for you."
-    case .off: return "Copy only. Press ⌘V to paste the file."
+    case .off: return "Copy only. Press ⌘V to paste."
     case .settings: return "Enable VoiceDrop or paste with ⌘V."
-    case .request: return "Optional. Without access, paste with ⌘V."
+    case .request, .setUp: return "Optional. Without access, paste with ⌘V."
     }
   }
+
+  var transcriptionAction: Action { transcribing ? .granted : .setUp }
+  var transcriptionDetail: String {
+    transcribing
+      ? "On. Audio goes to ElevenLabs as you speak." : "Off. Recordings stay on this Mac."
+  }
+}
+
+enum KeyChoice: Equatable {
+  case turnOn(String?)
+  case remove, cancel
 }
 
 // All state comes from the delegate. Opening the window never requests access.
 final class SetupWindow: NSWindow {
   let microphone = NSButton(title: "", target: nil, action: nil)
   let accessibility = NSButton(title: "", target: nil, action: nil)
+  let transcription = NSButton(title: "", target: nil, action: nil)
   let shortcut = NSPopUpButton()
   let paste = NSButton(checkboxWithTitle: "Paste on release", target: nil, action: nil)
   private let instructions = NSTextField(labelWithString: "")
   private let micDetail = NSTextField(labelWithString: "")
   private let pasteDetail = NSTextField(labelWithString: "")
   private let keyDetail = NSTextField(labelWithString: "")
+  private let transcriptionDetail = NSTextField(labelWithString: "")
 
   init(icon: NSImage) {
     super.init(
-      contentRect: NSRect(x: 0, y: 0, width: 546, height: 428),
+      contentRect: NSRect(x: 0, y: 0, width: 546, height: 490),
       styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
     isReleasedWhenClosed = false
     title = "Set Up VoiceDrop"
@@ -101,6 +116,7 @@ final class SetupWindow: NSWindow {
         Self.row("keyboard", "Recording shortcut", keyDetail, shortcut),
         Self.row("mic.fill", "Microphone", micDetail, microphone),
         Self.row("accessibility", "Accessibility", pasteDetail, accessibility),
+        Self.row("text.bubble", "Transcription", transcriptionDetail, transcription),
       ], spacing: 0)
     let group = NSBox()
     group.boxType = .custom
@@ -113,7 +129,7 @@ final class SetupWindow: NSWindow {
     rows.centerXAnchor.constraint(equalTo: group.centerXAnchor).isActive = true
     rows.centerYAnchor.constraint(equalTo: group.centerYAnchor).isActive = true
     group.widthAnchor.constraint(equalToConstant: 490).isActive = true
-    group.heightAnchor.constraint(equalToConstant: 192).isActive = true
+    group.heightAnchor.constraint(equalToConstant: 254).isActive = true
 
     let privacy = NSTextField(
       labelWithString:
@@ -186,6 +202,10 @@ final class SetupWindow: NSWindow {
     update(
       accessibility, action: state.pasteAction, permission: "Accessibility", text: state.pasteDetail
     )
+    transcriptionDetail.stringValue = state.transcriptionDetail
+    update(
+      transcription, action: state.transcriptionAction, permission: "Transcription",
+      text: state.transcriptionDetail)
     paste.state = state.pasteOnRelease ? .on : .off
     for (index, choice) in ShortcutChoice.allCases.enumerated() {
       shortcut.item(at: index + 1)?.isEnabled = choice.allowed(voiceOver: voiceOver)
@@ -195,5 +215,37 @@ final class SetupWindow: NSWindow {
       note
       ?? (voiceOver ? "VoiceOver uses Control Option." : "Press Esc while recording to discard.")
     shortcut.setAccessibilityHelp(keyDetail.stringValue)
+  }
+
+  // Say where audio goes before anything can be sent there.
+  static func keyRequest(saved: Bool) -> (alert: NSAlert, field: NSSecureTextField) {
+    let alert = NSAlert()
+    alert.messageText = "Transcribe with ElevenLabs"
+    alert.informativeText =
+      "While you hold the shortcut, VoiceDrop sends your audio and dictionary to ElevenLabs. "
+      + "They may keep them and charge your account.\n\n"
+      + "Use your own API key. It stays in your keychain on this Mac."
+    alert.addButton(withTitle: saved ? "Save" : "Turn On")
+    alert.addButton(withTitle: "Cancel")
+    if saved { alert.addButton(withTitle: "Remove Key") }
+    let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+    field.placeholderString = saved ? "Key saved. Paste a new one to replace it." : "API key"
+    field.setAccessibilityLabel("ElevenLabs API key")
+    alert.accessoryView = field
+    alert.window.initialFirstResponder = field
+    return (alert, field)
+  }
+
+  func askForKey(saved: Bool, done: @escaping (KeyChoice) -> Void) {
+    let (alert, field) = Self.keyRequest(saved: saved)
+    alert.beginSheetModal(for: self) { response in
+      let key = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+      switch response {
+      case .alertFirstButtonReturn where saved || !key.isEmpty:
+        done(.turnOn(key.isEmpty ? nil : key))
+      case .alertThirdButtonReturn: done(.remove)
+      default: done(.cancel)
+      }
+    }
   }
 }

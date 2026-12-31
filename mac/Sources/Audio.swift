@@ -58,7 +58,7 @@ struct Clips {
     try FileManager.default.moveItem(at: temporary, to: url)
   }
 
-  func files(includePending: Bool = false) -> [URL] {
+  func files(includePending: Bool = false, includeTranscripts: Bool = false) -> [URL] {
     guard isDirectory else { return [] }
     let entries =
       (try? FileManager.default.contentsOfDirectory(
@@ -74,7 +74,12 @@ struct Clips {
         && name.range(
           of: #"^\.VoiceDrop-[A-F0-9]{8}(-[A-F0-9]{4}){3}-[A-F0-9]{12}\.m4a$"#,
           options: .regularExpression) != nil
-      guard saved || unfinished,
+      let transcript =
+        includeTranscripts
+        && name.range(
+          of: #"^VoiceDrop-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6}-[A-F0-9]{8}\.txt$"#,
+          options: .regularExpression) != nil
+      guard saved || unfinished || transcript,
         let meta = try? $0.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
       else { return false }
       return meta.isRegularFile == true && meta.isSymbolicLink == false
@@ -86,7 +91,7 @@ struct Clips {
       try FileManager.default.trashItem(at: $0, resultingItemURL: nil)
     }
   ) {
-    for url in files(includePending: true) {
+    for url in files(includePending: true, includeTranscripts: true) {
       guard let date = try? url.resourceValues(forKeys: [.creationDateKey]).creationDate,
         now.timeIntervalSince(date) > 7 * 86400
       else { continue }
@@ -117,6 +122,9 @@ final class Capture {
     AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 64000,
     AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue,
   ]
+  static let fileRecorder: (URL) throws -> RecordingDevice = {
+    try AVAudioRecorder(url: $0, settings: Capture.settings)
+  }
   private let queue = DispatchQueue(label: "co.za.techlocal.voicedrop.capture", qos: .userInitiated)
   private let makeRecorder: (URL) throws -> RecordingDevice
   private var recorder: RecordingDevice?
@@ -131,9 +139,7 @@ final class Capture {
 
   init(
     clips: Clips = .local,
-    makeRecorder: @escaping (URL) throws -> RecordingDevice = {
-      try AVAudioRecorder(url: $0, settings: Capture.settings)
-    },
+    makeRecorder: @escaping (URL) throws -> RecordingDevice = Capture.fileRecorder,
     level: @escaping (Double, Float, Float) -> Void,
     finished: @escaping (Clip?, String?) -> Void
   ) {

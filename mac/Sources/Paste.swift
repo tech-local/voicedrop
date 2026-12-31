@@ -16,12 +16,29 @@ enum Paste {
 
   // Keep a Finder-compatible file on this Mac. Never read the user's previous clipboard.
   static func copy(_ file: URL, board: NSPasteboard = .general) -> Int? {
-    guard Clips.readable(file) else { return nil }
-    let item = NSPasteboardItem()
-    item.setString(file.absoluteString, forType: .fileURL)
-    item.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
+    copy([file], board: board)
+  }
+
+  static func copy(_ files: [URL], board: NSPasteboard = .general) -> Int? {
+    guard !files.isEmpty, files.allSatisfy(Clips.readable) else { return nil }
+    return write(files.map(\.absoluteString), as: .fileURL, to: board)
+  }
+
+  static func copy(text: String, board: NSPasteboard = .general) -> Int? {
+    write([text], as: .string, to: board)
+  }
+
+  private static func write(
+    _ values: [String], as type: NSPasteboard.PasteboardType, to board: NSPasteboard
+  ) -> Int? {
+    let items = values.map { value in
+      let item = NSPasteboardItem()
+      item.setString(value, forType: type)
+      item.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
+      return item
+    }
     let stamp = board.prepareForNewContents(with: [.currentHostOnly])
-    guard board.writeObjects([item]), board.changeCount == stamp else { return nil }
+    guard board.writeObjects(items), board.changeCount == stamp else { return nil }
     return stamp
   }
 
