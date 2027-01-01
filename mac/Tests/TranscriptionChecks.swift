@@ -124,7 +124,11 @@ private func checkLiveSession() {
   precondition(pause == [false, false, false, true, false])
   let tail = commits(long.finish())
   precondition(tail.count >= 4 && tail.last == true && !tail.dropLast().contains(true))
+  _ = long.receive(#"{"message_type":"partial_transcript","text":" One"}"#)
+  precondition(long.preview == "One" && long.result == nil)
   _ = long.receive(text("One."))
+  _ = long.receive(#"{"message_type":"partial_transcript","text":"Two"}"#)
+  precondition(long.preview == "One. Two")
   precondition(long.result == nil)
   _ = long.receive(text("Two."))
   precondition(long.result == .success("One. Two."))
@@ -172,12 +176,6 @@ private func checkResponses() {
 }
 
 private func checkHandoff(in folder: URL, board: NSPasteboard) throws {
-  precondition(Attachments.enabled("com.openai.codex", choices: [:]))
-  precondition(!Attachments.enabled("com.openai.codex", choices: ["com.openai.codex": false]))
-  precondition(!Attachments.enabled("com.apple.mail", choices: [:]))
-  precondition(Attachments.enabled("com.apple.mail", choices: ["com.apple.mail": true]))
-  precondition(!Attachments.enabled(nil, choices: [:]))
-
   let clips = Clips(folder: folder.appendingPathComponent("Handoff"))
   try clips.prepare()
   let clip = clips.newURL()
@@ -186,14 +184,38 @@ private func checkHandoff(in folder: URL, board: NSPasteboard) throws {
     Transcript(text: "Check the Fn key.", model: Transcriber.live))
   let note = clip.deletingPathExtension().appendingPathExtension("txt")
 
-  let text = Handoff.prepare(clip: clip, result: words, attach: false, board: board)!
+  let voice = Handoff.prepare(clip: clip, result: words, mode: .voice, board: board)!
+  precondition(!voice.isText && voice.pastes && voice.warning == nil)
+  precondition(
+    board.pasteboardItems?.count == 1 && board.string(forType: .fileURL) == clip.absoluteString)
+  precondition(!FileManager.default.fileExists(atPath: note.path))
+  let slow = clips.newURL()
+  try Data("older".utf8).write(to: slow)
+  precondition(
+    Handoff.prepare(clip: slow, result: words, mode: .text, superseded: true, board: board) == nil)
+  precondition(
+    board.changeCount == voice.stamp && SavedNote(clip: slow).text == "Check the Fn key.")
+  for file in SavedNote(clip: slow).files { try FileManager.default.removeItem(at: file) }
+  let previous = board.changeCount
+  let other = Paste.copy(text: "User copied from History", board: board)!
+  let delayed = clips.newURL()
+  try Data("late".utf8).write(to: delayed)
+  let late = Handoff.prepare(
+    clip: delayed, result: words, mode: .both, expectedStamp: previous, board: board)
+  precondition(
+    late == nil && board.changeCount == other
+      && board.string(forType: .string) == "User copied from History")
+  precondition(SavedNote(clip: delayed).text == "Check the Fn key.")
+  for file in SavedNote(clip: delayed).files { try FileManager.default.removeItem(at: file) }
+  let text = Handoff.prepare(
+    clip: clip, result: words, mode: .text, expectedStamp: other, board: board)!
   precondition(text.isText && text.pastes && text.warning == nil && text.stamp == board.changeCount)
   precondition(board.pasteboardItems?.count == 1 && board.string(forType: .fileURL) == nil)
   precondition(board.string(forType: .string) == "Check the Fn key.")
   precondition(SavedNote(clip: clip).text == "Check the Fn key.")
   try FileManager.default.removeItem(at: note)
 
-  let files = Handoff.prepare(clip: clip, result: words, attach: true, board: board)!
+  let files = Handoff.prepare(clip: clip, result: words, mode: .both, board: board)!
   precondition(!files.isText && files.pastes && files.warning == nil)
   precondition(
     board.pasteboardItems?.map { $0.string(forType: .fileURL) } == [
@@ -208,11 +230,14 @@ private func checkHandoff(in folder: URL, board: NSPasteboard) throws {
     try FileManager.default.attributesOfItem(atPath: note.path)[.posixPermissions] as! NSNumber
   precondition(mode.intValue == 0o600)
 
-  // A failure always leaves the recording on the clipboard. Only AI apps have it pasted.
+  // Even a local companion file failure must leave the audio on the clipboard.
+  let existing = Handoff.prepare(clip: clip, result: words, mode: .both, board: board)!
+  precondition(existing.warning != nil && board.string(forType: .fileURL) == clip.absoluteString)
+  // A failure always copies audio. Only paste it if the user requested voice too.
   let failed = Result<Transcript, TranscriptFailure>.failure(.unavailable)
-  for attach in [true, false] {
-    let audio = Handoff.prepare(clip: clip, result: failed, attach: attach, board: board)!
-    precondition(audio.pastes == attach && !audio.isText)
+  for selection in [PasteMode.both, .text] {
+    let audio = Handoff.prepare(clip: clip, result: failed, mode: selection, board: board)!
+    precondition(audio.pastes == (selection == .both) && !audio.isText)
     precondition(audio.warning == "Transcription unavailable")
     precondition(board.string(forType: .fileURL) == clip.absoluteString)
   }
@@ -221,7 +246,9 @@ private func checkHandoff(in folder: URL, board: NSPasteboard) throws {
   var expired = Set<String>()
   clips.prune(now: Date().addingTimeInterval(31 * 86400)) { expired.insert($0.lastPathComponent) }
   precondition(expired == [clip.lastPathComponent, note.lastPathComponent])
-  print("PASS · text or files by app, private transcript, failure keeps audio, both files expire")
+  print(
+    "PASS · voice, plain text or file pair by mode, private transcript, failure keeps audio, both files expire"
+  )
 }
 
 private func checkHistory(in folder: URL, board: NSPasteboard) throws {

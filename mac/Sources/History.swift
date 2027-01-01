@@ -25,13 +25,14 @@ struct SavedNote {
   }
 
   private var date: Date? {
-    Clips.stamp.date(from: String(clip.lastPathComponent.dropFirst(10).prefix(17)))
+    ClipTitle.Name(clip)?.date
   }
   var day: String { date.map { Self.days.string(from: $0) } ?? "Recordings" }
 
   func title(_ text: String?) -> String {
     let words = text?.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     let time = date.map { $0.formatted(date: .omitted, time: .shortened) + "   " } ?? ""
+    if let subject = ClipTitle.Name(clip)?.title { return time + subject }
     guard let words else { return time + "No transcript" }
     return time + (words.count > 50 ? words.prefix(50) + "…" : words)
   }

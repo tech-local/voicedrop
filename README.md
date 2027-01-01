@@ -8,7 +8,7 @@
 
 ## Try it
 
-[Download VoiceDrop.dmg](https://github.com/tech-local/voicedrop/releases/latest/download/VoiceDrop.dmg), open it and drag VoiceDrop to Applications. Launch it from there. Requires macOS 14 Sonoma or newer on Apple silicon or Intel. The app is signed by Tech Local and notarised by Apple. [Release notes and checksum](https://github.com/tech-local/voicedrop/releases/tag/v1.1.1).
+[Download VoiceDrop.dmg](https://github.com/tech-local/voicedrop/releases/latest/download/VoiceDrop.dmg), open it and drag VoiceDrop to Applications. Launch it from there. Requires macOS 14 Sonoma or newer on Apple silicon or Intel. The app is signed by Tech Local and notarised by Apple. [Release notes and checksum](https://github.com/tech-local/voicedrop/releases/tag/v1.2.0).
 
 1. Choose a shortcut and grant microphone access. Accessibility is optional. Without it, paste the file yourself with <kbd>⌘</kbd> + <kbd>V</kbd>.
 2. Focus a draft that accepts pasted audio files. Hold the shortcut and wait for the meter to move, especially with Bluetooth headphones.
@@ -20,7 +20,7 @@ Your existing Fn dictation shortcut stays available. To use Fn for VoiceDrop ins
 
 ## What gets pasted?
 
-A file, with the sound intact. If you switch apps, the destination changes, or you keep holding modifier keys, VoiceDrop falls back to manual paste. It never presses Send. Your receiving app decides how to handle the attachment and may upload it before you send.
+By default you get an audio file, with the sound intact. If you switch apps, the destination changes, or you keep holding modifier keys, VoiceDrop falls back to manual paste. It never presses Send. Your receiving app decides how to handle the attachment and may upload it before you send.
 
 We’ve tested a voice note in the Codex desktop app with an audio-capable model. T3 Code accepted a file in a draft, but that doesn’t guarantee its provider sends the audio to the model. Try [these three notes](docs/assets/three-notes.m4a) and ask which way the pitch goes.
 
@@ -28,14 +28,32 @@ We’ve tested a voice note in the Codex desktop app with an audio-capable model
 
 Transcription is off until you turn it on. Choose **Transcription** in the setup window and add your own [ElevenLabs](https://elevenlabs.io/) API key. The key stays in your keychain. ElevenLabs may charge your account.
 
-While you hold the shortcut, your audio goes to ElevenLabs as you speak. On release, VoiceDrop pastes plain text. In AI apps such as Codex and Claude it pastes two files, the recording and a transcript. The transcript asks the model to use the recording first if it can listen. To change this for the app in front, use **Attach Recording in…** in the waveform menu. If transcription fails, VoiceDrop still copies the recording.
+With transcription enabled, hover over the icon on the right of the meter to see your current mode. Click it to switch. If Fn is your recording shortcut, you can also **hold Fn and tap Control** once the meter appears. Keep holding Fn until you’re ready to paste.
+
+<img src=".github/meter.png" width="396" alt="The Voice only icon expands on hover to show Control or click">
+
+| Mode | What lands in the draft |
+| --- | --- |
+| Voice only | The original M4A |
+| Voice + text | Two attachments, an M4A and its matching TXT file |
+| Text only | Plain text, ready to edit |
+
+VoiceDrop starts with **Voice only** when it recognises GPT-6.3 Astra in Codex or ChatGPT. It starts with **Text only** in other apps, including T3 Code and OpenCode, even when the same model is selected. When the picker is unavailable or ambiguous, text is the fallback and any change applies to that recording alone. With transcription off, every recording is voice only.
+
+**Paste Modes…** in the waveform menu shows the last detected combination and the automatic defaults. A change during recording is remembered for that app and model across thinking levels. Choose **Auto** to remove one override or **Reset All** to clear them all, including older app choices. Recognition needs Accessibility and a supported model picker next to the focused editor. Some clients and layouts hide the model.
+
+<img src=".github/modes.png" width="520" alt="Paste Modes with a saved Voice + text choice for GPT-6.3 Astra in Codex">
+
+If a recording starts and stays in Voice only, VoiceDrop sends no audio to ElevenLabs. Text modes can stream audio while you speak. Switching back to Voice only stops the stream, but audio already sent can’t be recalled. Choosing text after starting in Voice only sends the finished clip on release. A failed transcription leaves the audio available for manual paste.
 
 **Edit Dictionary…** opens a list of names and terms, one per line. The newest 100 are sent as spelling hints. The transcript also asks AI agents that can edit files on your Mac to add names it got wrong.
 
 ## On your Mac
 
 - VoiceDrop uses the system input and records locally. It makes no network requests unless you turn on transcription.
-- Each clip replaces the current clipboard. VoiceDrop does not read the previous contents.
+- VoiceDrop writes ordinary file references or plain text to the local clipboard. Clipboard managers can retain them according to their settings. A delayed transcript won’t replace a newer copy.
+- **Name Files by Topic** puts a short description first, so a clip is easier to find in clipboard history. On macOS 26 or newer, VoiceDrop uses installed speech resources and, when available, Apple’s on-device language model while you speak. It can also use words from an enabled transcript. It never waits for a title before pasting. If it has too little information, it keeps the date-based name.
+- Topics can be visible to other apps. Turn off **Name Files by Topic** in the waveform menu for date-based names on future recordings.
 - Recordings are mono AAC at 24 kHz, up to 15 minutes. At the limit the file is copied for manual paste.
 - **History** in the waveform menu lists your recordings and transcripts by day, so you can copy them again.
 - Clips and transcripts over 30 days old are moved to the Bin on launch and after new recordings. Use **Show Recordings in Finder** to keep a copy elsewhere.

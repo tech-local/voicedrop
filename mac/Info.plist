@@ -6,8 +6,8 @@
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleExecutable</key><string>VoiceDrop</string>
 <key>CFBundleIdentifier</key><string>co.za.techlocal.voicedrop</string>
-<key>CFBundleShortVersionString</key><string>1.1.1</string>
-<key>CFBundleVersion</key><string>3</string>
+<key>CFBundleShortVersionString</key><string>1.2.0</string>
+<key>CFBundleVersion</key><string>4</string>
 <key>CFBundleIconFile</key><string>VoiceDrop.icns</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
@@ -15,5 +15,5 @@
 <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
 <key>NSHumanReadableCopyright</key><string>© 2026 Tech Local (Pty) Ltd</string>
 <key>NSHighResolutionCapable</key><true/>
-<key>NSMicrophoneUsageDescription</key><string>VoiceDrop records a voice note while you hold the shortcut. Release to paste it into your draft. If you turn on transcription, your audio is sent to ElevenLabs.</string>
+<key>NSMicrophoneUsageDescription</key><string>VoiceDrop records a voice note while you hold the shortcut. Release to paste it into your draft. With transcription enabled, modes that use text send audio to ElevenLabs.</string>
 </dict></plist>
