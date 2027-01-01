@@ -45,7 +45,7 @@ private final class Job {
   private var window: SetupWindow?
   private var statusCheck: Timer?
   private var previousStatus: SetupStatus?
-  private var pasteRequested = false
+  private var accessRequested = false
 
   private var microphone: AVAuthorizationStatus { AVCaptureDevice.authorizationStatus(for: .audio) }
   private var autoPaste: Bool { !UserDefaults.standard.bool(forKey: "copyOnly") }
@@ -53,10 +53,8 @@ private final class Job {
     UserDefaults.standard.bool(forKey: "transcribe") && apiKey != nil
   }
   private var voiceOver: Bool { NSWorkspace.shared.isVoiceOverEnabled }
-  private var preferred: ShortcutChoice {
-    ShortcutChoice(rawValue: UserDefaults.standard.string(forKey: "shortcut") ?? "")
-      ?? .controlOptionSpace
-  }
+  private var preference = ShortcutPreference.load(from: .standard)
+  private var fnSettings: FnSettings?
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     let menu = NSMenu()
@@ -100,7 +98,7 @@ private final class Job {
     configureShortcut()
     if !UserDefaults.standard.bool(forKey: "openedSetup") || key.active == nil {
       showSetup()
-    } else if key.active != preferred {
+    } else if key.active != preference.choice {
       announceShortcut()
     }
   }
@@ -122,27 +120,30 @@ private final class Job {
   }
 
   private func configureShortcut() {
-    key.configure(preferred: preferred, voiceOver: voiceOver)
+    let preferred = preference.choice
+    fnSettings = preferred == .fn ? .current : nil
+    key.configure(preferred: preference, voiceOver: voiceOver, settings: fnSettings)
+    if awaitingText { key.allowEscape(true) }
     if key.active == nil {
       shortcutNote = "All busy. Choose a shortcut to retry."
-    } else if key.active != preferred && preferred == .fn {
-      shortcutNote = "Allow Accessibility to use Fn."
+    } else if preferred == .fn {
+      shortcutNote =
+        key.active != .fn && preference.canUseFn(fnSettings)
+        ? "Fn unavailable. Choose Fn to retry." : nil
     } else if key.active != preferred && preferred.allowed(voiceOver: voiceOver) {
       shortcutNote = preferred.name + " is already in use."
-    } else if key.active == .fn && !FnKey.systemActionOff {
-      shortcutNote = "Set 🌐 to Do Nothing in Settings."
     } else {
       shortcutNote = nil
     }
     icon()
   }
 
-  // Fn starts or stops working when Accessibility changes in System Settings.
-  private func followAccessibility() {
-    guard preferred == .fn, hold == .idle, (key.active == .fn) != AXIsProcessTrusted()
-    else { return }
+  // Never replace a shortcut in the middle of a take, even if permissions change.
+  private func followFnSettings() {
+    guard hold == .idle, let fnSettings, fnSettings != .current else { return }
     configureShortcut()
     refreshSetup()
+    if window?.isVisible != true { announceShortcut() }
   }
 
   private func announceShortcut() {
@@ -159,14 +160,12 @@ private final class Job {
     else { return }
     if hold != .idle {
       shortcutNote = "Finish recording before changing."
-    } else if key.select(choice, voiceOver: voiceOver) {
-      UserDefaults.standard.set(choice.rawValue, forKey: "shortcut")
+    } else if choice == .fn || key.select(choice, voiceOver: voiceOver) {
+      if preference.choice != choice {
+        preference = ShortcutPreference(choice: choice)
+        preference.save(to: .standard)
+      }
       configureShortcut()
-    } else if choice == .fn {
-      // The current shortcut keeps working until access is granted.
-      UserDefaults.standard.set(choice.rawValue, forKey: "shortcut")
-      configureShortcut()
-      requestPaste()
     } else {
       shortcutNote = choice.name + " is already in use."
     }
@@ -195,7 +194,7 @@ private final class Job {
   }
 
   func menuNeedsUpdate(_ menu: NSMenu) {
-    followAccessibility()
+    followFnSettings()
     for job in jobs { job.canName = false }
     menu.removeAllItems()
     item(
@@ -205,8 +204,8 @@ private final class Job {
     item(menu, "Set Up VoiceDrop…", #selector(showSetup))
     item(menu, "Paste Modes…", #selector(showModes))
     if microphone != .authorized { item(menu, "Allow Microphone…", #selector(requestMic)) }
-    if autoPaste && !Paste.trusted {
-      item(menu, "Allow Accessibility for Paste…", #selector(requestPaste))
+    if fnSettings?.trusted == false || (autoPaste && !Paste.trusted) {
+      item(menu, "Allow Accessibility…", #selector(requestAccessibility))
     }
     menu.addItem(.separator())
     item(menu, "Paste on Release", #selector(togglePaste), check: autoPaste)
@@ -233,13 +232,16 @@ private final class Job {
   }
 
   @objc private func showSetup() {
+    followFnSettings()
     if window == nil {
       let panel = SetupWindow(icon: NSApp.applicationIconImage)
       panel.delegate = self
       panel.microphone.target = self
       panel.microphone.action = #selector(requestMic)
       panel.accessibility.target = self
-      panel.accessibility.action = #selector(requestPaste)
+      panel.accessibility.action = #selector(requestAccessibility)
+      panel.keyboard.target = self
+      panel.keyboard.action = #selector(keyboardSettings)
       panel.shortcut.target = self
       panel.shortcut.action = #selector(chooseShortcut(_:))
       panel.transcription.target = self
@@ -258,7 +260,7 @@ private final class Job {
     statusCheck?.invalidate()
     statusCheck = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
       MainActor.assumeIsolated {
-        self?.followAccessibility()
+        self?.followFnSettings()
         self?.refreshSetup(force: false)
       }
     }
@@ -282,8 +284,8 @@ private final class Job {
     guard let window else { return }
     let status = SetupStatus(
       microphone: microphone, pasteOnRelease: autoPaste,
-      trusted: autoPaste && Paste.trusted, pasteRequested: pasteRequested,
-      transcribing: transcribing)
+      trusted: autoPaste && Paste.trusted, accessRequested: accessRequested,
+      transcribing: transcribing, fn: fnSettings)
     guard force || status != previousStatus else { return }
     previousStatus = status
     window.refresh(status, active: key.active, voiceOver: voiceOver, note: shortcutNote)
@@ -314,17 +316,23 @@ private final class Job {
     }
   }
 
-  @objc private func requestPaste() {
-    guard !Paste.trusted else { return privacy("Accessibility") }
-    if AXIsProcessTrusted() && !CGPreflightPostEventAccess() {
+  @objc private func keyboardSettings() {
+    if let url = URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension") {
+      NSWorkspace.shared.open(url)
+    }
+  }
+
+  @objc private func requestAccessibility() {
+    if AXIsProcessTrusted() {
+      guard autoPaste && !CGPreflightPostEventAccess() else { return privacy("Accessibility") }
       _ = CGRequestPostEventAccess()
-    } else if pasteRequested {
+    } else if accessRequested {
       privacy("Accessibility")
     } else {
       let option = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
       _ = AXIsProcessTrustedWithOptions([option: true] as CFDictionary)
     }
-    pasteRequested = true
+    accessRequested = true
     refreshSetup()
   }
 
@@ -447,6 +455,7 @@ private final class Job {
   @objc private func switched(_ notification: Notification) {
     let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
     let pid = app?.processIdentifier
+    if app != nil { followFnSettings() }
     if let target = destination, target.pid != pid { destination = nil }
     for job in jobs where job.target?.pid != pid { job.target = nil }
   }
@@ -489,6 +498,10 @@ private final class Job {
   private func keyChanged(_ down: Bool) {
     if !down { return stop() }
     guard !terminating else { return }
+    if key.active == .fn {
+      followFnSettings()
+      guard key.active == .fn else { return }
+    }
     guard microphone == .authorized else {
       badge.flash(
         "Allow microphone in VoiceDrop", symbol: "mic.slash.fill", warning: true, seconds: 3)

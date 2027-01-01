@@ -124,10 +124,7 @@ for choice in ShortcutChoice.allCases {
 print(
   "PASS · preferred shortcut, conflict fallback, VoiceOver, Escape and either modifier released")
 
-// Fn is only ever chosen on purpose.
-precondition(ShortcutChoice.pick(.fn, voiceOver: false) { _ in true } == .fn)
-precondition(ShortcutChoice.pick(.fn, voiceOver: false) { $0 != .fn } == .controlOptionSpace)
-precondition(ShortcutChoice.pick(preferred, voiceOver: false) { $0 == .fn } == nil)
+checkFnPreference()
 
 var hold = Hold()
 precondition(!hold.stop() && !hold.stop(discard: true))
@@ -186,16 +183,18 @@ precondition(Paste.readiness(flags: [], elapsed: 0.1) == .send)
 print("PASS · let go in either order, held modifiers time out to manual paste")
 
 var setup = SetupStatus(microphone: .notDetermined, pasteOnRelease: true, trusted: false)
-precondition(setup.micAction == .request && setup.pasteAction == .request)
-precondition(setup.pasteDetail.contains("⌘V"))
+precondition(setup.micAction == .request && setup.accessAction == .request)
+precondition(setup.accessDetail.contains("⌘V"))
 setup.microphone = .denied
 precondition(setup.micAction == .settings)
 setup.microphone = .authorized
 setup.trusted = true
-precondition(setup.micAction == .granted && setup.pasteAction == .granted)
+precondition(setup.micAction == .granted && setup.accessAction == .granted)
 setup.pasteOnRelease = false
-precondition(setup.pasteAction == .off && setup.pasteDetail.contains("⌘V"))
-precondition(setup.instructions.contains("⌘V") && !setup.instructions.contains("release to paste"))
+precondition(setup.accessAction == .off && setup.accessDetail.contains("⌘V"))
+precondition(
+  setup.instructions(active: .fn).contains("⌘V")
+    && !setup.instructions(active: .fn).contains("release to paste"))
 print("PASS · permission actions, manual paste and copy-only mode")
 
 let incoming = clips.pendingURL()
@@ -217,8 +216,8 @@ print("PASS · unfinished clip hidden, existing recording preserved, published f
 
 setup.pasteOnRelease = true
 setup.trusted = false
-setup.pasteRequested = true
-precondition(setup.pasteAction == .settings)
+setup.accessRequested = true
+precondition(setup.accessAction == .settings)
 print("PASS · repeated access requests lead to System Settings")
 
 checkCapture(in: temp, tone: url)

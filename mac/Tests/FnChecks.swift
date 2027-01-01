@@ -62,3 +62,64 @@ func checkFn() {
   precondition(step(1010.5) == nil && step(1011, held: false) == .release)
   print("PASS · Fn Control presses, repeats, both sides, chords, Escape and timeout until release")
 }
+
+// Exercise the actual preference migration and choice order without observing any system keys.
+func checkFnPreference() {
+  let suite = "VoiceDrop.tests." + UUID().uuidString
+  let store = UserDefaults(suiteName: suite)!
+  defer { store.removePersistentDomain(forName: suite) }
+  let fresh = ShortcutPreference.load(from: store)
+  precondition(fresh.choice == .fn)
+  store.set(true, forKey: "openedSetup")
+  precondition(ShortcutPreference.load(from: store) == fresh)
+  let blocked = FnSettings(trusted: true, systemActionOff: false)
+  let denied = FnSettings(trusted: false, systemActionOff: true)
+  let ready = FnSettings(trusted: true, systemActionOff: true)
+  precondition(!fresh.canUseFn(blocked) && !fresh.canUseFn(denied) && !fresh.canUseFn(nil))
+  precondition(fresh.canUseFn(ready))
+
+  var attempts: [ShortcutChoice] = []
+  func pick(
+    _ settings: FnSettings, current: ShortcutChoice? = nil, voiceOver: Bool = false,
+    busy: [ShortcutChoice] = []
+  ) -> ShortcutChoice? {
+    attempts = []
+    return ShortcutChoice.pick(
+      fresh.choice, voiceOver: voiceOver, current: current, fnReady: fresh.canUseFn(settings)
+    ) {
+      attempts.append($0)
+      return !busy.contains($0)
+    }
+  }
+  precondition(
+    pick(blocked, current: .fn) == .controlOptionSpace && attempts == [.controlOptionSpace])
+  precondition(
+    pick(denied, voiceOver: true) == .controlShiftSpace && attempts == [.controlShiftSpace])
+  precondition(pick(denied, current: .controlShiftM) == .controlShiftM && attempts.isEmpty)
+  precondition(pick(ready, current: .controlShiftM) == .fn && attempts == [.fn])
+  precondition(pick(ready, busy: [.fn, .controlOptionSpace]) == .controlShiftSpace)
+  precondition(attempts == [.fn, .controlOptionSpace, .controlShiftSpace])
+  precondition(pick(ready, current: .controlShiftM, busy: [.fn]) == .controlShiftM)
+  precondition(pick(ready, voiceOver: true, busy: ShortcutChoice.allCases) == nil)
+  precondition(attempts == [.fn, .controlShiftSpace, .controlShiftM])
+
+  // 1.2.1 users who never picked a shortcut have only the openedSetup marker.
+  store.removeObject(forKey: "shortcut")
+  let prior = ShortcutPreference.load(from: store)
+  precondition(prior.choice == .controlOptionSpace && !prior.canUseFn(ready))
+  precondition(
+    ShortcutChoice.pick(prior.choice, voiceOver: false, fnReady: true) { $0 == .fn } == nil)
+  for choice in ShortcutChoice.allCases {
+    store.set(choice.rawValue, forKey: "shortcut")
+    let saved = ShortcutPreference.load(from: store)
+    precondition(saved.choice == choice)
+    precondition(saved.canUseFn(blocked) == (choice == .fn) && !saved.canUseFn(denied))
+    saved.save(to: store)
+    precondition(store.string(forKey: "shortcut") == choice.rawValue)
+  }
+  ShortcutPreference(choice: .controlShiftM).save(to: store)
+  precondition(ShortcutPreference.load(from: store).choice == .controlShiftM)
+  ShortcutPreference(choice: .fn).save(to: store)
+  precondition(ShortcutPreference.load(from: store) == fresh)
+  print("PASS · fresh Fn, upgrade shortcuts, Globe action, permissions, conflicts and VoiceOver")
+}

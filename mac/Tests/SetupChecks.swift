@@ -19,24 +19,59 @@ func checkSetup() {
   for appearance in [NSAppearance.Name.aqua, .darkAqua] {
     window.appearance = NSAppearance(named: appearance)
     for mic in [AVAuthorizationStatus.notDetermined, .authorized, .denied, .restricted] {
-      for (active, voiceOver, note) in [
-        (ShortcutChoice?.some(.controlOptionSpace), false, String?.none),
-        (.controlShiftSpace, true, nil),
-        (.fn, false, "Set 🌐 to Do Nothing in Settings."),
-        (nil, false, "All busy. Choose a shortcut to retry."),
+      let globe = FnSettings(trusted: true, systemActionOff: false)
+      let ready = FnSettings(trusted: true, systemActionOff: true)
+      let denied = FnSettings(trusted: false, systemActionOff: true)
+      let initial = FnSettings(trusted: false, systemActionOff: false)
+      for (active, voiceOver, fn, note) in [
+        (ShortcutChoice?.some(.controlOptionSpace), false, FnSettings?.none, String?.none),
+        (.controlShiftSpace, true, nil, nil),
+        (.controlOptionSpace, false, initial, nil),
+        (.controlShiftSpace, true, denied, nil),
+        (.controlShiftM, false, globe, nil),
+        (.fn, false, globe, nil),
+        (.fn, true, ready, nil),
+        (.controlOptionM, false, ready, "Fn unavailable. Choose Fn to retry."),
+        (nil, true, initial, "All busy. Choose a shortcut to retry."),
+        (nil, false, nil, "All busy. Choose a shortcut to retry."),
       ] {
         for (paste, transcribing) in [(true, false), (true, true), (false, false), (false, true)] {
           let state = SetupStatus(
-            microphone: mic, pasteOnRelease: paste, trusted: mic == .authorized,
-            pasteRequested: mic == .denied, transcribing: transcribing)
+            microphone: mic, pasteOnRelease: paste,
+            trusted: paste && mic == .authorized && fn?.trusted != false,
+            accessRequested: mic == .denied, transcribing: transcribing, fn: fn)
           window.refresh(state, active: active, voiceOver: voiceOver, note: note)
           window.layoutIfNeeded()
           window.contentView!.layoutSubtreeIfNeeded()
           inspect(window.contentView!)
           precondition(!window.isVisible)
           precondition(
-            (window.shortcut.selectedItem?.representedObject as? String) == active?.rawValue)
-          precondition(window.shortcut.item(at: 1)?.isEnabled == !voiceOver)
+            window.contentView!.bounds.contains(window.contentView!.subviews.first!.frame))
+          let selected = fn == nil ? active : .fn
+          precondition(
+            (window.shortcut.selectedItem?.representedObject as? String) == selected?.rawValue)
+          for (index, choice) in ShortcutChoice.allCases.enumerated() {
+            precondition(
+              window.shortcut.item(at: index + 1)?.isEnabled == choice.allowed(voiceOver: voiceOver)
+            )
+          }
+          if let active {
+            precondition(window.shortcut.accessibilityHelp()!.contains(active.spoken))
+          }
+          let globeVisible =
+            window.keyboard.window != nil && !window.keyboard.isHiddenOrHasHiddenAncestor
+          precondition(globeVisible == (fn?.systemActionOff == false))
+          if let fn {
+            precondition(window.accessibility.accessibilityHelp()!.contains("Fn"))
+            if note == nil {
+              precondition(window.shortcut.accessibilityHelp()!.contains("another app uses Fn"))
+            }
+            if !paste {
+              precondition(state.accessDetail.contains("⌘V"))
+              precondition((state.accessAction == .granted) == fn.trusted)
+              precondition(state.instructions(active: active).contains("release to paste") == false)
+            }
+          }
           precondition(window.paste.state == (paste ? .on : .off))
           precondition(window.microphone.accessibilityLabel()?.contains("Microphone") == true)
           precondition(window.accessibility.accessibilityLabel()?.contains("Accessibility") == true)
@@ -45,7 +80,8 @@ func checkSetup() {
             window.transcription.accessibilityLabel()?.contains("Transcription") == true)
           precondition(
             window.transcription.accessibilityHelp()?.contains("ElevenLabs") == transcribing)
-          if !window.microphone.isEnabled || window.accessibility.isEnabled != paste {
+          if !window.microphone.isEnabled || window.accessibility.isEnabled != (paste || fn != nil)
+          {
             print("FAIL · granted permissions should allow opening settings")
             exit(1)
           }
@@ -80,7 +116,7 @@ func checkSetup() {
     precondition(field.stringValue.isEmpty && field.accessibilityLabel() == "ElevenLabs API key")
   }
   print(
-    "PASS · 128 offscreen light/dark setup states, control labels, VoiceOver, permissions and layout"
+    "PASS · 320 offscreen light/dark setup states, control labels, VoiceOver, permissions and layout"
   )
 }
 
