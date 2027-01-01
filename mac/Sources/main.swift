@@ -619,7 +619,8 @@ private final class Job {
     let live = take?.delivery()
     let preview = live?.partial ?? take?.partial
     let subject =
-      title?.title(fallback: preview) ?? (title == nil ? preview.flatMap(ClipTitle.extract) : nil)
+      title == nil
+      ? ClipTitle.topic(generated: nil, transcript: preview) : title?.title(fallback: preview)
     let url = ClipTitle.enabled ? ClipTitle.apply(subject, to: recording.url) : recording.url
     let clip = Clip(url: url, seconds: recording.seconds, automatic: recording.automatic)
     last = clip.url
@@ -650,7 +651,8 @@ private final class Job {
     if ClipTitle.enabled, job.canName, case .success(let words) = result,
       ClipTitle.Name(savedURL)?.title == nil
     {
-      savedURL = ClipTitle.apply(ClipTitle.extract(words.text), to: savedURL)
+      savedURL = ClipTitle.apply(
+        ClipTitle.topic(generated: nil, transcript: words.text), to: savedURL)
       if last == job.clip.url { last = savedURL }
     }
     guard

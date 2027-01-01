@@ -103,6 +103,15 @@ func checkPicker() {
     isModelButton: { _ in false }, labels: picker.labels)
   precondition(desktop.model(near: 0, client: .codex) == "GPT-6.3 Astra")
   precondition(desktop.model(near: 0, client: .t3) == nil)
+  // Attachments can occupy groups before the editor. Only the same
+  // controls immediately after that field identify an unmarked model popup.
+  roles[10] = "AXGroup"
+  children[1] = [10, 0, 3, 8, 9, 2, 3]
+  precondition(desktop.model(near: 0, client: .codex) == "GPT-6.3 Astra")
+  children[1] = [8, 0, 3, 8, 9, 2, 3]
+  precondition(desktop.model(near: 0, client: .codex) == nil)
+  children[1] = [10, 0, 3, 8, 3, 2, 3]
+  precondition(desktop.model(near: 0, client: .codex) == nil)
   // T3 Code 0.1.7 groups the editor above its attach / model / submit controls.
   children[1] = [0]
   children[7] = [1, 3, 2, 3]

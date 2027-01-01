@@ -67,6 +67,14 @@ struct Focus<Element: Equatable>: Equatable {
   func matches(_ other: Self) -> Bool {
     !failed && (window != nil || field != nil) && self == other
   }
+
+  // Only a missing model can be filled in. A different field, window,
+  // process or failed lookup must still block an automatic paste.
+  func retryResult(_ next: Self?) -> Self? {
+    guard model == nil, field != nil, var comparison = next else { return nil }
+    comparison.model = nil
+    return matches(comparison) ? next : nil
+  }
 }
 
 final class Destination {
@@ -121,8 +129,23 @@ final class Destination {
 
   func capture(_ done: @escaping (String?) -> Void) {
     inspect { [self] snapshot in
-      start = snapshot
-      done(snapshot?.model)
+      // A composer can be rebuilding its controls after the last attachment.
+      // Retry once inside the existing deadline, keeping the original focus.
+      guard let snapshot, !snapshot.failed, snapshot.field != nil, snapshot.model == nil,
+        client == .codex || client == .chatGPT || client == .t3
+      else {
+        start = snapshot
+        return done(snapshot?.model)
+      }
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { [self] in
+        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else {
+          return done(nil)
+        }
+        inspect { [self] next in
+          start = snapshot.retryResult(next)
+          done(start?.model)
+        }
+      }
     }
   }
 
