@@ -29,6 +29,11 @@ struct PickerReader<Node: Equatable> {
           kAXTextAreaRole, kAXButtonRole, kAXPopUpButtonRole,
           kAXImageRole, kAXPopUpButtonRole, kAXButtonRole,
         ])
+      // T3 Code wraps the editor, then exposes Attach, Model, Submit.
+      // Only this exact strip qualifies without an accessibility marker.
+      let t3 =
+        client == .t3 && items.first == editor
+        && kinds == [kAXGroupRole, kAXButtonRole, kAXPopUpButtonRole, kAXButtonRole]
       var matches = Set<String>()
       func check(_ item: Node, _ kind: String?, known: Bool = false) {
         guard kind == kAXPopUpButtonRole || kind == kAXMenuButtonRole || kind == kAXButtonRole,
@@ -40,7 +45,7 @@ struct PickerReader<Node: Equatable> {
         if kinds[i] == kAXToolbarRole {
           for control in children(item) { check(control, role(control)) }
         } else {
-          check(item, kinds[i], known: composer && i == 4)
+          check(item, kinds[i], known: (composer && i == 4) || (t3 && i == 2))
         }
       }
       if !matches.isEmpty { return matches.count == 1 ? matches.first : nil }

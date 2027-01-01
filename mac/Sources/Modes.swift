@@ -59,9 +59,10 @@ enum ModelPicker {
     "GPT-6.3 Astra", "GPT-6.2 Astra", "GPT-6.2 Sol", "GPT-6.1 Terra", "GPT-6.1 Sol",
     "GPT-6 Astra", "GPT-6 Sol", "GPT-6 Luna", "GPT-5.6 Luna",
     "GPT-5.5", "GPT-5.4", "GPT-5.4 mini", "GPT-5.3 Codex", "GPT-5.2 Codex",
+    "Claude Fable 5.2", "Claude Opus 5.5", "Claude Sonnet 5.5", "Claude Haiku 5.5",
     "Claude Opus 5", "Claude Opus 4.8", "Claude Opus 4.7", "Claude Opus 4.6",
     "Claude Sonnet 4.6", "Claude Sonnet 4.5", "Claude Haiku 4.5",
-    "Gemini 3.5 Flash", "Gemini 3.1 Pro", "Gemini 3 Flash", "Gemini 2.5 Pro",
+    "Gemini Neon", "Gemini 3.5 Flash", "Gemini 3.1 Pro", "Gemini 3 Flash", "Gemini 2.5 Pro",
     "Composer 2.5", "Composer 2", "Composer 1.5",
   ]
 
@@ -89,7 +90,8 @@ enum ModelPicker {
       break
     }
     for suffix in [
-      " persistent", " ultra", " extra high", " xhigh", " high", " medium", " low", " minimal",
+      " persistent", " ultra", " extra high", " extra", " xhigh", " high", " medium", " low",
+      " minimal",
       " max", " thinking",
     ] where name.hasSuffix(suffix) {
       name.removeLast(suffix.count)
@@ -125,9 +127,22 @@ struct ModeContext: Equatable {
 }
 
 struct ModeRules {
-  var store: UserDefaults = .standard
+  private let store: UserDefaults
   private let name = "pasteModes"
   private let legacy = "attachRecording"
+
+  init(store: UserDefaults = .standard) {
+    self.store = store
+    // Honour an explicit 1.1 preference on the established audio route
+    // only. Never extend an app-wide preference to another model.
+    var old = earlier
+    for client in [Client.codex, .chatGPT] {
+      guard let attach = old.removeValue(forKey: client.rawValue) else { continue }
+      let route = ModeContext(bundle: client.rawValue, model: "GPT-6.3 Astra")
+      if override(route) == nil { set(attach ? .both : .text, for: route) }
+    }
+    if old != earlier { store.set(old, forKey: legacy) }
+  }
 
   private var choices: [String: String] {
     store.dictionary(forKey: name) as? [String: String] ?? [:]
@@ -153,7 +168,16 @@ struct ModeRules {
     store.set(updated, forKey: name)
   }
 
-  var hasLegacy: Bool { !earlier.isEmpty }
+  var olderApps: [String] {
+    earlier.filter { Client(rawValue: $0.key) == nil && $0.value }.keys.sorted()
+  }
+
+  func forgetOlderApp(_ bundle: String) {
+    var old = earlier
+    old.removeValue(forKey: bundle)
+    store.set(old, forKey: legacy)
+  }
+
   var saved: [ModeContext] {
     choices.keys.sorted().compactMap { key in
       let pair = key.components(separatedBy: "/")

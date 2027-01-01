@@ -27,6 +27,11 @@ func checkModes() {
   }
   precondition(sol.model == "GPT-6.2 Sol" && sol.automatic == .text)
   precondition(astra.automatic == .voice && chat.automatic == .voice)
+  let neon = target(Client.t3.rawValue, "Gemini Neon, Extra")
+  rules.set(.both, for: neon)
+  precondition(
+    neon.model == "Gemini Neon"
+      && rules.preferred(target(Client.t3.rawValue, "Gemini Neon, High")) == .both)
   precondition(opencode.automatic == .text && t3.automatic == .text)
   precondition(target(codex, "GPT-6.2 Astra").automatic == .text)
   precondition(target("com.apple.Safari", "GPT-6.3 Astra").model == nil)
@@ -54,6 +59,14 @@ func checkModes() {
   precondition(rules.preferred(t3) == .voice && rules.preferred(opencode) == .text)
   let mail = target("com.apple.mail", nil)
   precondition(rules.preferred(mail) == .both)
+  store.set(
+    ["com.apple.mail": true, codex: false, Client.t3.rawValue: true], forKey: "attachRecording")
+  let upgraded = ModeRules(store: store)
+  precondition(upgraded.preferred(astra) == .text && upgraded.preferred(chat) == .voice)
+  precondition(upgraded.olderApps == ["com.apple.mail"])
+  precondition(upgraded.preferred(target(codex, nil)) == .text)
+  upgraded.set(nil, for: astra)
+  precondition(ModeRules(store: store).preferred(astra) == .voice)
   rules.reset()
   precondition(rules.preferred(t3) == .text && rules.preferred(mail) == .text)
   print(
@@ -89,6 +102,21 @@ func checkPicker() {
     isModelButton: { _ in false }, labels: picker.labels)
   precondition(desktop.model(near: 0, client: .codex) == "GPT-6.3 Astra")
   precondition(desktop.model(near: 0, client: .t3) == nil)
+  // T3 Code 0.1.7 groups the editor above its attach / model / submit controls.
+  children[1] = [0]
+  children[7] = [1, 3, 2, 3]
+  let t3 = PickerReader<Int>(
+    role: picker.role, parent: picker.parent, children: picker.children,
+    isModelButton: { _ in false },
+    labels: { item in
+      precondition(item == 2)
+      return ["Gemini Neon, Extra"]
+    })
+  precondition(t3.model(near: 0, client: .t3) == "Gemini Neon")
+  precondition(t3.model(near: 0, client: .codex) == nil)
+  children[7] = [1, 8, 2, 3]
+  precondition(t3.model(near: 0, client: .t3) == nil)
+  children[7] = [1, 5]
   children[1] = [0, 8, 2, 6]
   precondition(picker.model(near: 0) == nil)
   children[1] = [0, 3, 4]
