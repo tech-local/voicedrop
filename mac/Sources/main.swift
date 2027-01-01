@@ -5,8 +5,12 @@ import ServiceManagement
 // A finished recording until it is pasted or copied. Each one keeps its own destination.
 private final class Job {
   let clip: Clip
+  // Freeze the filename if the user opens History or copies the pending clip
+  // before transcription completes. An existing clipboard path must keep working.
+  var canName = true
   let mode: PasteMode
   var transcriber: SpeechStream?
+  let expectedStamp = NSPasteboard.general.changeCount
   var superseded = false
   var target: Destination?
   init(_ clip: Clip, _ mode: PasteMode, _ transcriber: SpeechStream?, _ target: Destination?) {
@@ -17,11 +21,13 @@ private final class Job {
   }
 }
 
-final class VoiceDrop: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate {
+@MainActor final class VoiceDrop: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate
+{
   private let tray = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
   private let key = Shortcut()
   private let badge = Badge()
   private var capture: Capture?
+  private var naming: LocalTitle?
   private var destination: Destination?
   private var hold = Hold()
   private var terminating = false
@@ -190,6 +196,7 @@ final class VoiceDrop: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
 
   func menuNeedsUpdate(_ menu: NSMenu) {
     followAccessibility()
+    for job in jobs { job.canName = false }
     menu.removeAllItems()
     item(
       menu,
@@ -209,6 +216,7 @@ final class VoiceDrop: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
       item(menu, "Edit Dictionary…", #selector(openDictionary))
       item(menu, "Copy Last Transcript", lastText == nil ? nil : #selector(copyTranscript))
     }
+    item(menu, "Name Files by Topic", #selector(toggleTitles), check: ClipTitle.enabled)
     menu.addItem(history.item)
     item(menu, "Copy Last Recording", last == nil ? nil : #selector(copyLast))
     item(menu, "Show Recordings in Finder", #selector(folder))
@@ -249,8 +257,10 @@ final class VoiceDrop: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
     UserDefaults.standard.set(true, forKey: "openedSetup")
     statusCheck?.invalidate()
     statusCheck = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-      self?.followAccessibility()
-      self?.refreshSetup(force: false)
+      MainActor.assumeIsolated {
+        self?.followAccessibility()
+        self?.refreshSetup(force: false)
+      }
     }
   }
 
@@ -318,10 +328,18 @@ final class VoiceDrop: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
     refreshSetup()
   }
 
+  @objc private func toggleTitles() {
+    UserDefaults.standard.set(ClipTitle.enabled, forKey: "privateFilenames")
+    if !ClipTitle.enabled {
+      naming?.stop()
+      naming = nil
+    }
+  }
+
   @objc private func togglePaste() {
     UserDefaults.standard.set(autoPaste, forKey: "copyOnly")
     destination = nil
-    jobs.forEach { $0.target = nil }
+    for job in jobs { job.target = nil }
     refreshSetup()
     if autoPaste && !Paste.trusted && window?.isVisible != true { showSetup() }
   }
@@ -366,6 +384,7 @@ final class VoiceDrop: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
   }
 
   private func stopTranscription() {
+    destination = nil
     take?.disableTranscription()
     if hold.isRecording { badge.transcriptionOff() }
     for job in jobs where job.transcriber != nil {
@@ -436,7 +455,7 @@ final class VoiceDrop: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
   @objc private func interrupt() {
     key.reset()
     destination = nil
-    jobs.forEach { $0.target = nil }
+    for job in jobs { job.target = nil }
     stop()
   }
 
@@ -451,7 +470,7 @@ final class VoiceDrop: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
 
   private func dropJobs() {
     let waiting = awaitingText
-    jobs.forEach { $0.transcriber?.cancel() }
+    for job in jobs { job.transcriber?.cancel() }
     jobs = []
     guard waiting, !hold.isRecording else { return }
     key.allowEscape(false)
@@ -474,7 +493,13 @@ final class VoiceDrop: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
       return
     }
     guard hold.begin() else { return }
+    // A late response can finish its History entry, but must never paste into
+    // a subsequent hold, even before that newer recording has been saved.
     jobs.removeAll { $0.transcriber == nil }
+    for job in jobs {
+      job.target = nil
+      job.superseded = true
+    }
     icon()
     key.cyclingEnabled = true
     key.allowEscape(true)
@@ -487,9 +512,10 @@ final class VoiceDrop: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
     }
     let take = Take(bundle: app?.bundleIdentifier, rules: rules, makeSpeech: makeSpeech)
     self.take = take
+    naming = LocalTitle.begin()
     badge.warm(mode: take.mode, fn: key.cyclingEnabled, transcribing: take.canTranscribe)
     let session = Capture(
-      makeRecorder: take.recorder(),
+      makeRecorder: take.recorder(observe: naming?.observe),
       level: { [weak self] t, db, peak in
         guard let self, self.hold.isRecording else { return }
         self.badge.update(t, db, peak)
@@ -554,6 +580,9 @@ final class VoiceDrop: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
     capture = nil
     let take = self.take
     self.take = nil
+    let title = naming
+    naming = nil
+    title?.stop()
     if wasRecording { clearRecordingUI() }
     if result == .discard, let clip { try? FileManager.default.removeItem(at: clip.url) }
     // Quitting keeps the recording in History, without waiting for its words.
@@ -565,22 +594,24 @@ final class VoiceDrop: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
       take?.cancel()
       return badge.flash("Cancelled", symbol: "xmark", seconds: 1)
     }
-    guard let clip else {
+    guard let recording = clip else {
       take?.cancel()
       destination = nil
       badge.flash(reason ?? "Recording unavailable", symbol: "mic.slash.fill", warning: true)
       return
     }
+    let live = take?.delivery()
+    let preview = live?.partial ?? take?.partial
+    let subject =
+      title?.title(fallback: preview) ?? (title == nil ? preview.flatMap(ClipTitle.extract) : nil)
+    let url = ClipTitle.enabled ? ClipTitle.apply(subject, to: recording.url) : recording.url
+    let clip = Clip(url: url, seconds: recording.seconds, automatic: recording.automatic)
     last = clip.url
     defer { Clips.local.prune() }
     lastContext = take?.context
-    let live = take?.delivery()
     let job = Job(
       clip, take?.mode ?? .voice, live, result == .paste && autoPaste ? destination : nil)
     destination = nil
-    // A newer, successfully saved clip owns the clipboard from now on.
-    // A cancelled or failed take never supersedes the one before it.
-    jobs.forEach { $0.superseded = true }
     jobs.append(job)
     if let live {
       badge.flash("Transcribing…", symbol: "text.bubble", seconds: 16)
@@ -599,9 +630,17 @@ final class VoiceDrop: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
   private func deliver(_ job: Job, _ result: Result<Transcript, TranscriptFailure>) {
     guard jobs.contains(where: { $0 === job }), job.transcriber != nil else { return }
     job.transcriber = nil
+    var savedURL = job.clip.url
+    if ClipTitle.enabled, job.canName, case .success(let words) = result,
+      ClipTitle.Name(savedURL)?.title == nil
+    {
+      savedURL = ClipTitle.apply(ClipTitle.extract(words.text), to: savedURL)
+      if last == job.clip.url { last = savedURL }
+    }
     guard
       let handoff = Handoff.prepare(
-        clip: job.clip.url, result: result, mode: job.mode, superseded: job.superseded)
+        clip: savedURL, result: result, mode: job.mode, superseded: job.superseded,
+        expectedStamp: job.expectedStamp)
     else {
       _ = remove(job)
       if !job.superseded { tell("Saved · Check Recordings", warning: true) }
@@ -684,6 +723,6 @@ final class VoiceDrop: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
 
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
-let delegate = VoiceDrop()
+let delegate = MainActor.assumeIsolated { VoiceDrop() }
 app.delegate = delegate
 app.run()

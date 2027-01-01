@@ -242,6 +242,7 @@ checkFn()
 checkModes()
 checkPicker()
 checkTake()
+try checkClipTitles(in: temp)
 try checkTranscription(in: temp, board: board)
 if CommandLine.arguments.contains("--ui") {
   checkSetup()

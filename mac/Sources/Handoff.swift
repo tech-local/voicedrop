@@ -9,9 +9,10 @@ struct Handoff {
 
   static func prepare(
     clip: URL, result: Result<Transcript, TranscriptFailure>? = nil, mode: PasteMode,
-    superseded: Bool = false, board: NSPasteboard = .general
+    superseded: Bool = false, expectedStamp: Int? = nil, board: NSPasteboard = .general
   ) -> Self? {
-    if superseded {
+    // Do not overwrite a newer copy while waiting for a remote transcript.
+    if superseded || (expectedStamp != nil && expectedStamp != board.changeCount) {
       if case .success(let words) = result { _ = try? SavedNote(clip: clip).save(words) }
       return nil
     }

@@ -68,27 +68,21 @@ struct Clips {
     let entries =
       (try? FileManager.default.contentsOfDirectory(
         at: folder, includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey])) ?? []
-    return entries.filter {
-      let name = $0.lastPathComponent
-      let saved =
-        name.range(
-          of: #"^VoiceDrop-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6}-[A-F0-9]{8}\.m4a$"#,
-          options: .regularExpression) != nil
+    return entries.compactMap { url -> (URL, String)? in
+      let name = url.lastPathComponent
       let unfinished =
         includePending
         && name.range(
           of: #"^\.VoiceDrop-[A-F0-9]{8}(-[A-F0-9]{4}){3}-[A-F0-9]{12}\.m4a$"#,
           options: .regularExpression) != nil
-      let transcript =
-        includeTranscripts
-        && name.range(
-          of: #"^VoiceDrop-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{6}-[A-F0-9]{8}\.txt$"#,
-          options: .regularExpression) != nil
-      guard saved || unfinished || transcript,
-        let meta = try? $0.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
-      else { return false }
-      return meta.isRegularFile == true && meta.isSymbolicLink == false
-    }.sorted { $0.lastPathComponent > $1.lastPathComponent }
+      let managed = url.pathExtension == "m4a" || (includeTranscripts && url.pathExtension == "txt")
+      guard unfinished || managed,
+        let key = unfinished ? name : ClipTitle.Name(url)?.id,
+        let meta = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+        meta.isRegularFile == true && meta.isSymbolicLink == false
+      else { return nil }
+      return (url, key)
+    }.sorted { $0.1 > $1.1 }.map(\.0)
   }
   func prune(
     now: Date = Date(),

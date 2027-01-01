@@ -196,7 +196,19 @@ private func checkHandoff(in folder: URL, board: NSPasteboard) throws {
   precondition(
     board.changeCount == voice.stamp && SavedNote(clip: slow).text == "Check the Fn key.")
   for file in SavedNote(clip: slow).files { try FileManager.default.removeItem(at: file) }
-  let text = Handoff.prepare(clip: clip, result: words, mode: .text, board: board)!
+  let previous = board.changeCount
+  let other = Paste.copy(text: "User copied from History", board: board)!
+  let delayed = clips.newURL()
+  try Data("late".utf8).write(to: delayed)
+  let late = Handoff.prepare(
+    clip: delayed, result: words, mode: .both, expectedStamp: previous, board: board)
+  precondition(
+    late == nil && board.changeCount == other
+      && board.string(forType: .string) == "User copied from History")
+  precondition(SavedNote(clip: delayed).text == "Check the Fn key.")
+  for file in SavedNote(clip: delayed).files { try FileManager.default.removeItem(at: file) }
+  let text = Handoff.prepare(
+    clip: clip, result: words, mode: .text, expectedStamp: other, board: board)!
   precondition(text.isText && text.pastes && text.warning == nil && text.stamp == board.changeCount)
   precondition(board.pasteboardItems?.count == 1 && board.string(forType: .fileURL) == nil)
   precondition(board.string(forType: .string) == "Check the Fn key.")

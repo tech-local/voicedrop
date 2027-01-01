@@ -65,7 +65,7 @@ final class Receiver: NSView {
     guard
       let url = NSPasteboard.general.readObjects(
         forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])?.first as? URL,
-      url.lastPathComponent.hasPrefix("VoiceDrop-"), url.pathExtension == "m4a",
+      url.lastPathComponent.contains("VoiceDrop-"), url.pathExtension == "m4a",
       let audio = try? AVAudioFile(forReading: url)
     else {
       label.stringValue = "No readable audio attachment"
