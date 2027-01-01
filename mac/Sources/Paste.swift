@@ -62,9 +62,10 @@ struct Focus<Element: Equatable>: Equatable {
   let window: Element?
   let field: Element?
   var model: String?
+  var failed = false
 
   func matches(_ other: Self) -> Bool {
-    (window != nil || field != nil) && self == other
+    !failed && (window != nil || field != nil) && self == other
   }
 }
 
@@ -72,38 +73,41 @@ final class Destination {
   let pid: pid_t
   private var start: Focus<AXUIElement>?
 
-  let bundle: String?
-  private let inspectModel: Bool
+  private let client: Client?
 
   init?(app: NSRunningApplication?, inspectModel: Bool) {
     guard let app, app.processIdentifier != ProcessInfo.processInfo.processIdentifier else {
       return nil
     }
     pid = app.processIdentifier
-    bundle = app.bundleIdentifier
-    self.inspectModel = inspectModel && bundle.flatMap(Client.init) != nil
+    client = inspectModel ? app.bundleIdentifier.flatMap(Client.init) : nil
   }
 
   // Keep AX calls off the event loop, including the final check before ⌘V.
   private func inspect(_ done: @escaping (Focus<AXUIElement>?) -> Void) {
-    DispatchQueue.global(qos: .userInitiated).async { [pid, inspectModel] in
+    DispatchQueue.global(qos: .userInitiated).async { [pid, client] in
       let app = AXUIElementCreateApplication(pid)
       AXUIElementSetMessagingTimeout(app, 0.06)
+      var failed = false
       func element(_ attribute: String) -> AXUIElement? {
         var object: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(app, attribute as CFString, &object) == .success,
-          let value = object, CFGetTypeID(value) == AXUIElementGetTypeID()
-        else { return nil }
+        let status = AXUIElementCopyAttributeValue(app, attribute as CFString, &object)
+        if status == .attributeUnsupported || status == .noValue { return nil }
+        guard status == .success, let value = object, CFGetTypeID(value) == AXUIElementGetTypeID()
+        else {
+          failed = true
+          return nil
+        }
         return (value as! AXUIElement)
       }
       func focus() -> Focus<AXUIElement> {
         Focus(
           pid: pid, window: element(kAXFocusedWindowAttribute),
-          field: element(kAXFocusedUIElementAttribute))
+          field: element(kAXFocusedUIElementAttribute), failed: failed)
       }
       var current: Focus<AXUIElement>? = focus()
-      if inspectModel, let field = current?.field {
-        let model = ModelPicker.selected(near: field)
+      if current?.failed == false, let client, let field = current?.field {
+        let model = ModelPicker.selected(near: field, client: client)
         // The user might have changed fields during the lookup.
         current = current == focus() ? current : nil
         current?.model = model

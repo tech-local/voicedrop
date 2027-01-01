@@ -58,7 +58,7 @@ struct SetupStatus: Equatable {
   var transcriptionAction: Action { transcribing ? .granted : .setUp }
   var transcriptionDetail: String {
     transcribing
-      ? "On. Audio goes to ElevenLabs as you speak." : "Off. Recordings stay on this Mac."
+      ? "On. Text modes send audio to ElevenLabs." : "Off. Recordings stay on this Mac."
   }
 }
 
@@ -72,6 +72,8 @@ final class SetupWindow: NSWindow {
   let microphone = NSButton(title: "", target: nil, action: nil)
   let accessibility = NSButton(title: "", target: nil, action: nil)
   let transcription = NSButton(title: "", target: nil, action: nil)
+  let modes = NSButton(title: "Edit Defaults…", target: nil, action: nil)
+  private let modeDetail = NSTextField(labelWithString: "")
   let shortcut = NSPopUpButton()
   let paste = NSButton(checkboxWithTitle: "Paste on release", target: nil, action: nil)
   private let instructions = NSTextField(labelWithString: "")
@@ -82,7 +84,7 @@ final class SetupWindow: NSWindow {
 
   init(icon: NSImage) {
     super.init(
-      contentRect: NSRect(x: 0, y: 0, width: 546, height: 490),
+      contentRect: NSRect(x: 0, y: 0, width: 546, height: 552),
       styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
     isReleasedWhenClosed = false
     title = "Set Up VoiceDrop"
@@ -117,6 +119,7 @@ final class SetupWindow: NSWindow {
         Self.row("mic.fill", "Microphone", micDetail, microphone),
         Self.row("accessibility", "Accessibility", pasteDetail, accessibility),
         Self.row("text.bubble", "Transcription", transcriptionDetail, transcription),
+        Self.row("slider.horizontal.3", "Paste modes", modeDetail, modes),
       ], spacing: 0)
     let group = NSBox()
     group.boxType = .custom
@@ -129,7 +132,7 @@ final class SetupWindow: NSWindow {
     rows.centerXAnchor.constraint(equalTo: group.centerXAnchor).isActive = true
     rows.centerYAnchor.constraint(equalTo: group.centerYAnchor).isActive = true
     group.widthAnchor.constraint(equalToConstant: 490).isActive = true
-    group.heightAnchor.constraint(equalToConstant: 254).isActive = true
+    group.heightAnchor.constraint(equalToConstant: 316).isActive = true
 
     let privacy = NSTextField(
       labelWithString:
@@ -206,6 +209,14 @@ final class SetupWindow: NSWindow {
     update(
       transcription, action: state.transcriptionAction, permission: "Transcription",
       text: state.transcriptionDetail)
+    modeDetail.stringValue =
+      state.transcribing
+      ? (active == .fn
+        ? "Tap Control or click the meter to switch."
+        : "Click the meter to switch while recording.")
+      : "Voice only. Turn on transcription for text."
+    modes.setAccessibilityLabel("Edit paste mode defaults")
+    modes.setAccessibilityHelp(modeDetail.stringValue)
     paste.state = state.pasteOnRelease ? .on : .off
     for (index, choice) in ShortcutChoice.allCases.enumerated() {
       shortcut.item(at: index + 1)?.isEnabled = choice.allowed(voiceOver: voiceOver)
@@ -222,7 +233,7 @@ final class SetupWindow: NSWindow {
     let alert = NSAlert()
     alert.messageText = "Transcribe with ElevenLabs"
     alert.informativeText =
-      "While you hold the shortcut, VoiceDrop sends your audio and dictionary to ElevenLabs. "
+      "For text modes, VoiceDrop sends your audio and dictionary to ElevenLabs while you speak or on release. Switching to Voice only stops streaming but can’t undo earlier uploads. "
       + "They may keep them and charge your account.\n\n"
       + "Use your own API key. It stays in your keychain on this Mac."
     alert.addButton(withTitle: saved ? "Save" : "Turn On")

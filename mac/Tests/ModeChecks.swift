@@ -74,14 +74,22 @@ func checkPicker() {
     role: { roles[$0] },
     parent: { [0: 1, 1: 7][$0] },
     children: { children[$0] ?? [] },
-    isModelButton: { _ in false },
+    isModelButton: { [2, 6].contains($0) },
     labels: {
       reads.append($0)
       precondition([2, 6].contains($0))
       return $0 == 2 ? ["GPT-6.3 Astra   Extra High"] : ["GPT-6.2 Sol"]
     })
   precondition(picker.model(near: 0) == "GPT-6.3 Astra" && reads == [2])
-  children[1] = [0, 2, 6]
+  roles[8] = "AXPopUpButton"
+  roles[9] = "AXImage"
+  children[1] = [0, 3, 8, 9, 2, 3, 3]
+  let desktop = PickerReader<Int>(
+    role: picker.role, parent: picker.parent, children: picker.children,
+    isModelButton: { _ in false }, labels: picker.labels)
+  precondition(desktop.model(near: 0, client: .codex) == "GPT-6.3 Astra")
+  precondition(desktop.model(near: 0, client: .t3) == nil)
+  children[1] = [0, 8, 2, 6]
   precondition(picker.model(near: 0) == nil)
   children[1] = [0, 3, 4]
   precondition(picker.model(near: 0) == "GPT-6.2 Sol")
@@ -150,6 +158,17 @@ func checkTake() {
   early.cycle()
   early.resolve("GPT-6.3 Astra")
   precondition(early.mode == .voice && early.delivery() == nil)
+  precondition(rules.override(early.context) == .voice)
+  let delayed = Take(bundle: codex, rules: rules, makeSpeech: make)
+  var deliveries = 0
+  delayed.whenResolved {
+    precondition(delayed.delivery() == nil && delayed.mode == .voice)
+    deliveries += 1
+  }
+  precondition(deliveries == 0 && !streams.last!.started)
+  delayed.resolve("GPT-6.3 Astra")
+  delayed.resolve(nil)
+  precondition(deliveries == 1 && !streams.last!.started)
   let unrelated = Take(bundle: "other", rules: rules, makeSpeech: make)
   unrelated.resolve(nil)
   precondition(unrelated.mode == .text && streams.last!.started)

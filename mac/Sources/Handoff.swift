@@ -9,8 +9,12 @@ struct Handoff {
 
   static func prepare(
     clip: URL, result: Result<Transcript, TranscriptFailure>? = nil, mode: PasteMode,
-    board: NSPasteboard = .general
+    superseded: Bool = false, board: NSPasteboard = .general
   ) -> Self? {
+    if superseded {
+      if case .success(let words) = result { _ = try? SavedNote(clip: clip).save(words) }
+      return nil
+    }
     func audio(_ warning: String? = nil) -> Self? {
       guard let stamp = Paste.copy(clip, board: board) else { return nil }
       return Self(stamp: stamp, isText: false, pastes: mode != .text, warning: warning)

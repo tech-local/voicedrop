@@ -83,3 +83,47 @@ func checkSetup() {
     "PASS · 128 offscreen light/dark setup states, control labels, VoiceOver, permissions and layout"
   )
 }
+
+func checkModeSettings() {
+  let suite = "VoiceDrop.tests." + UUID().uuidString
+  let store = UserDefaults(suiteName: suite)!
+  defer { store.removePersistentDomain(forName: suite) }
+  let rules = ModeRules(store: store)
+  let codex = ModeContext(bundle: Client.codex.rawValue, model: "GPT-6.3 Astra")
+  func select(_ menu: NSPopUpButton, _ index: Int) {
+    menu.selectItem(at: index)
+    precondition(menu.sendAction(menu.action, to: menu.target))
+  }
+  for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+    for enabled in [true, false] {
+      let editor = ModeSettings(
+        rules: rules, recent: enabled ? codex : ModeContext(bundle: Client.codex.rawValue),
+        transcribing: enabled)
+      editor.appearance = NSAppearance(named: appearance)
+      editor.layoutIfNeeded()
+      editor.contentView!.layoutSubtreeIfNeeded()
+      precondition(!editor.isVisible)
+      precondition(editor.client.accessibilityLabel() == "App")
+      precondition(editor.model.accessibilityLabel() == "Model")
+      precondition(editor.mode.accessibilityLabel() == "Paste mode")
+      precondition(editor.mode.title.contains("Voice only"))
+      select(editor.mode, 2)
+      precondition(rules.preferred(codex) == .both)
+      select(editor.client, Client.allCases.firstIndex(of: .openCode)!)
+      precondition(editor.mode.title.contains("Text only"))
+      select(editor.client, 0)
+      precondition(editor.mode.title == "Voice + text")
+      select(editor.mode, 0)
+      precondition(rules.override(codex) == nil)
+      select(editor.model, 2)
+      select(editor.mode, 1)
+      precondition(editor.reset.isEnabled && rules.preferred(codex) == .voice)
+      editor.reset.performClick(nil)
+      precondition(!editor.reset.isEnabled && editor.mode.title.contains("Text only"))
+      precondition(!editor.isVisible)
+    }
+  }
+  print(
+    "PASS · light/dark paste settings, model isolation, transcription off, return to Auto and reset"
+  )
+}

@@ -15,7 +15,8 @@ final class Take {
   private var makeSpeech: (() -> SpeechStream)?
   private var stream: SpeechStream?
   private var selected = false
-  private var resolved = false
+  private var pending: (() -> Void)?
+  private(set) var resolved = false
   private(set) var partial: String?
   private(set) var context: ModeContext
   private(set) var mode: PasteMode
@@ -40,12 +41,21 @@ final class Take {
     }
   }
 
+  func whenResolved(_ done: @escaping () -> Void) {
+    if resolved { done() } else { pending = done }
+  }
+
   func resolve(_ model: String?) {
     guard !resolved else { return }
     resolved = true
     context = ModeContext(bundle: context.bundle, model: model)
-    if !selected && canTranscribe { mode = rules.preferred(context) }
+    if canTranscribe {
+      if selected { rules.set(mode, for: context) } else { mode = rules.preferred(context) }
+    }
     if mode == .voice { cancel() } else { stream?.start() }
+    let done = pending
+    pending = nil
+    done?()
   }
 
   func cycle() {

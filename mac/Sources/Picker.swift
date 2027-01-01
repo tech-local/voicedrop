@@ -10,7 +10,7 @@ struct PickerReader<Node: Equatable> {
   let isModelButton: (Node) -> Bool
   let labels: (Node) -> [String]
 
-  func model(near field: Node) -> String? {
+  func model(near field: Node, client: Client? = nil) -> String? {
     guard let focused = role(field), [kAXTextAreaRole, kAXTextFieldRole].contains(focused)
     else { return nil }
     var editor = field
@@ -18,20 +18,29 @@ struct PickerReader<Node: Equatable> {
       guard let strip = parent(editor), role(strip) == kAXGroupRole else { return nil }
       let items = children(strip)
       guard items.contains(editor) else { return nil }
+      let kinds = items.map(role)
+      // The desktop OpenAI composer exposes no AXIdentifier on its model
+      // popup. The preceding provider image distinguishes it from the
+      // permissions menu. Never inspect that other popup or guess by title.
+      let openAI = client == .codex || client == .chatGPT
+      let composer =
+        openAI && editor == field && items.first == field
+        && kinds.starts(with: [
+          kAXTextAreaRole, kAXButtonRole, kAXPopUpButtonRole,
+          kAXImageRole, kAXPopUpButtonRole, kAXButtonRole,
+        ])
       var matches = Set<String>()
-      func check(_ item: Node, _ kind: String?) {
-        guard
-          kind == kAXPopUpButtonRole || kind == kAXMenuButtonRole
-            || (kind == kAXButtonRole && isModelButton(item))
+      func check(_ item: Node, _ kind: String?, known: Bool = false) {
+        guard kind == kAXPopUpButtonRole || kind == kAXMenuButtonRole || kind == kAXButtonRole,
+          known || isModelButton(item)
         else { return }
         matches.formUnion(labels(item).compactMap(ModelPicker.match))
       }
-      for item in items where item != editor {
-        let kind = role(item)
-        if kind == kAXToolbarRole {
+      for (i, item) in items.enumerated() where item != editor {
+        if kinds[i] == kAXToolbarRole {
           for control in children(item) { check(control, role(control)) }
         } else {
-          check(item, kind)
+          check(item, kinds[i], known: composer && i == 4)
         }
       }
       if !matches.isEmpty { return matches.count == 1 ? matches.first : nil }
@@ -42,7 +51,7 @@ struct PickerReader<Node: Equatable> {
 }
 
 extension ModelPicker {
-  static func selected(near field: AXUIElement) -> String? {
+  static func selected(near field: AXUIElement, client: Client) -> String? {
     let deadline = ProcessInfo.processInfo.systemUptime + 0.18
     var budget = 72
     var incomplete = false
@@ -83,13 +92,26 @@ extension ModelPicker {
         return children
       },
       isModelButton: {
-        guard let id = read($0, kAXIdentifierAttribute) as? String else { return false }
-        return ["model-picker", "model-selector", "model-switcher", "model-button"].contains(id)
+        if let id = read($0, kAXIdentifierAttribute) as? String,
+          [
+            "model-picker", "model-selector", "model-switcher", "model-button", "modelPicker",
+            "modelSelector", "select-model", "chat.modelPicker",
+          ].contains(id)
+        {
+          return true
+        }
+        guard let help = read($0, kAXHelpAttribute) as? String, help.utf8.count <= 40 else {
+          return false
+        }
+        return [
+          "model", "choose model", "select model", "switch model", "change model", "pick model",
+          "select language model", "switch language model",
+        ].contains(help.lowercased())
       },
       labels: { node in
         [kAXTitleAttribute, kAXDescriptionAttribute].compactMap { read(node, $0) as? String }
       })
-    let model = picker.model(near: field)
+    let model = picker.model(near: field, client: client)
     return incomplete ? nil : model
   }
 }

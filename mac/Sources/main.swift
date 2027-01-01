@@ -6,7 +6,8 @@ import ServiceManagement
 private final class Job {
   let clip: Clip
   let mode: PasteMode
-  let transcriber: SpeechStream?
+  var transcriber: SpeechStream?
+  var superseded = false
   var target: Destination?
   init(_ clip: Clip, _ mode: PasteMode, _ transcriber: SpeechStream?, _ target: Destination?) {
     self.mode = mode
@@ -195,6 +196,7 @@ final class VoiceDrop: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
       key.active.map { "VoiceDrop    ·    Hold " + $0.name } ?? "VoiceDrop    ·    Shortcut busy")
     if hold.isRecording { item(menu, "Cancel Recording", #selector(cancel)) }
     item(menu, "Set Up VoiceDrop…", #selector(showSetup))
+    item(menu, "Paste Modes…", #selector(showModes))
     if microphone != .authorized { item(menu, "Allow Microphone…", #selector(requestMic)) }
     if autoPaste && !Paste.trusted {
       item(menu, "Allow Accessibility for Paste…", #selector(requestPaste))
@@ -234,6 +236,8 @@ final class VoiceDrop: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
       panel.shortcut.action = #selector(chooseShortcut(_:))
       panel.transcription.target = self
       panel.transcription.action = #selector(manageTranscription)
+      panel.modes.target = self
+      panel.modes.action = #selector(showModes)
       panel.paste.target = self
       panel.paste.action = #selector(togglePaste)
       panel.center()
@@ -248,6 +252,15 @@ final class VoiceDrop: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
       self?.followAccessibility()
       self?.refreshSetup(force: false)
     }
+  }
+
+  @objc private func showModes() {
+    if window?.isVisible != true { showSetup() }
+    guard let window, window.attachedSheet == nil else { return }
+    let sheet = ModeSettings(rules: rules, recent: lastContext, transcribing: transcribing)
+    NSApp.activate()
+    window.makeKeyAndOrderFront(nil)
+    window.beginSheet(sheet)
   }
 
   func windowWillClose(_ notification: Notification) {
@@ -480,7 +493,14 @@ final class VoiceDrop: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
       level: { [weak self] t, db, peak in
         guard let self, self.hold.isRecording else { return }
         self.badge.update(t, db, peak)
-      }, finished: { [weak self] clip, error in self?.complete(clip, error) })
+      },
+      finished: { [weak self, weak take] clip, error in
+        guard let self, let take, clip != nil, self.hold != .cancelling, !self.terminating else {
+          self?.complete(clip, error)
+          return
+        }
+        take.whenResolved { [weak self] in self?.complete(clip, error) }
+      })
     capture = session
     session.start()
 
@@ -488,9 +508,19 @@ final class VoiceDrop: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
     let lookup = take.context.client != nil && AXIsProcessTrusted()
     let target = paste || lookup ? Destination(app: app, inspectModel: lookup) : nil
     destination = paste ? target : nil
-    if !lookup || target == nil { take.resolve(nil) }
+    if !lookup || target == nil {
+      take.resolve(nil)
+    } else {
+      // Bound even a stalled client. A late snapshot cannot authorise a
+      // paste once we have committed to an unidentified destination.
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self, weak take] in
+        guard let self, let take, self.take === take, !take.resolved else { return }
+        self.destination = nil
+        take.resolve(nil)
+      }
+    }
     target?.capture { [weak self, weak take] model in
-      guard let self, let take, self.take === take, self.hold.isRecording else { return }
+      guard let self, let take, self.take === take, !take.resolved else { return }
       let previous = take.mode
       take.resolve(model)
       if previous != take.mode { self.badge.setMode(take.mode, animated: false) }
@@ -513,6 +543,7 @@ final class VoiceDrop: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
 
   private func stop(discard: Bool = false) {
     guard hold.stop(discard: discard) else { return }
+    if discard || terminating { take?.cancel() }
     capture?.stop(discard: discard)
     clearRecordingUI()
   }
@@ -547,6 +578,9 @@ final class VoiceDrop: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
     let job = Job(
       clip, take?.mode ?? .voice, live, result == .paste && autoPaste ? destination : nil)
     destination = nil
+    // A newer, successfully saved clip owns the clipboard from now on.
+    // A cancelled or failed take never supersedes the one before it.
+    jobs.forEach { $0.superseded = true }
     jobs.append(job)
     if let live {
       badge.flash("Transcribing…", symbol: "text.bubble", seconds: 16)
@@ -563,11 +597,14 @@ final class VoiceDrop: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
   }
 
   private func deliver(_ job: Job, _ result: Result<Transcript, TranscriptFailure>) {
-    guard jobs.contains(where: { $0 === job }) else { return }
-    guard let handoff = Handoff.prepare(clip: job.clip.url, result: result, mode: job.mode)
+    guard jobs.contains(where: { $0 === job }), job.transcriber != nil else { return }
+    job.transcriber = nil
+    guard
+      let handoff = Handoff.prepare(
+        clip: job.clip.url, result: result, mode: job.mode, superseded: job.superseded)
     else {
       _ = remove(job)
-      tell("Saved · Check Recordings", warning: true)
+      if !job.superseded { tell("Saved · Check Recordings", warning: true) }
       return
     }
     handOver(job, handoff, after: 0)
@@ -624,7 +661,7 @@ final class VoiceDrop: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
   }
 
   private func finishPaste(_ job: Job, _ handoff: Handoff, since: TimeInterval, current: Bool) {
-    guard remove(job) else { return }
+    guard remove(job), !job.superseded else { return }
     guard NSPasteboard.general.changeCount == handoff.stamp else {
       return tell("Saved · Check Recordings", symbol: "folder", seconds: 2)
     }

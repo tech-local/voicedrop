@@ -233,6 +233,9 @@ precondition(!focused.matches(Focus(pid: 10, window: 1, field: nil)))
 precondition(!focused.matches(Focus(pid: 10, window: 1, field: 2, model: "GPT-6.3 Astra")))
 let unknown = Focus<Int>(pid: 10, window: nil, field: nil)
 precondition(!unknown.matches(unknown))
+let timeout = Focus<Int>(pid: 10, window: 1, field: nil, failed: true)
+precondition(!timeout.matches(timeout))
+precondition(!timeout.matches(Focus(pid: 10, window: 1, field: nil)))
 print("PASS · automatic stop racing key release, stale paste, changed or unavailable focus")
 
 checkFn()
@@ -242,6 +245,7 @@ checkTake()
 try checkTranscription(in: temp, board: board)
 if CommandLine.arguments.contains("--ui") {
   checkSetup()
+  checkModeSettings()
   checkBadge()
 }
 

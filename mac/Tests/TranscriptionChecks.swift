@@ -189,6 +189,13 @@ private func checkHandoff(in folder: URL, board: NSPasteboard) throws {
   precondition(
     board.pasteboardItems?.count == 1 && board.string(forType: .fileURL) == clip.absoluteString)
   precondition(!FileManager.default.fileExists(atPath: note.path))
+  let slow = clips.newURL()
+  try Data("older".utf8).write(to: slow)
+  precondition(
+    Handoff.prepare(clip: slow, result: words, mode: .text, superseded: true, board: board) == nil)
+  precondition(
+    board.changeCount == voice.stamp && SavedNote(clip: slow).text == "Check the Fn key.")
+  for file in SavedNote(clip: slow).files { try FileManager.default.removeItem(at: file) }
   let text = Handoff.prepare(clip: clip, result: words, mode: .text, board: board)!
   precondition(text.isText && text.pastes && text.warning == nil && text.stamp == board.changeCount)
   precondition(board.pasteboardItems?.count == 1 && board.string(forType: .fileURL) == nil)

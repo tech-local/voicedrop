@@ -153,6 +153,16 @@ struct ModeRules {
     store.set(updated, forKey: name)
   }
 
+  var hasLegacy: Bool { !earlier.isEmpty }
+  var saved: [ModeContext] {
+    choices.keys.sorted().compactMap { key in
+      let pair = key.components(separatedBy: "/")
+      guard pair.count == 2 else { return nil }
+      let context = ModeContext(bundle: pair[0], model: pair[1])
+      return context.key == nil ? nil : context
+    }
+  }
+
   func reset() {
     store.removeObject(forKey: name)
     store.removeObject(forKey: legacy)
