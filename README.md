@@ -8,7 +8,7 @@
 
 ## Try it
 
-[Download VoiceDrop.dmg](https://github.com/tech-local/voicedrop/releases/latest/download/VoiceDrop.dmg), open it and drag VoiceDrop to Applications. Launch it from there. Requires macOS 14 Sonoma or newer on Apple silicon or Intel. The app is signed by Tech Local and notarised by Apple. [Release notes and checksum](https://github.com/tech-local/voicedrop/releases/tag/v1.2.0).
+[Download VoiceDrop.dmg](https://github.com/tech-local/voicedrop/releases/latest/download/VoiceDrop.dmg), open it and drag VoiceDrop to Applications. Launch it from there. Requires macOS 14 Sonoma or newer on Apple silicon or Intel. The app is signed by Tech Local and notarised by Apple. [Release notes and checksum](https://github.com/tech-local/voicedrop/releases/tag/v1.2.1).
 
 1. Choose a shortcut and grant microphone access. Accessibility is optional. Without it, paste the file yourself with <kbd>⌘</kbd> + <kbd>V</kbd>.
 2. Focus a draft that accepts pasted audio files. Hold the shortcut and wait for the meter to move, especially with Bluetooth headphones.
@@ -28,7 +28,9 @@ We’ve tested a voice note in the Codex desktop app with an audio-capable model
 
 Transcription is off until you turn it on. Choose **Transcription** in the setup window and add your own [ElevenLabs](https://elevenlabs.io/) API key. The key stays in your keychain. ElevenLabs may charge your account.
 
-With transcription enabled, hover over the icon on the right of the meter to see your current mode. Click it to switch. If Fn is your recording shortcut, you can also **hold Fn and tap Control** once the meter appears. Keep holding Fn until you’re ready to paste.
+With transcription enabled, hover over the icon on the right of the meter to see your current mode. Click it to switch. If Fn is your recording shortcut, you can also **hold Fn and tap Control** once the meter appears. Each tap shows the selected mode for a second. Keep holding Fn until you’re ready to paste.
+
+<img src=".github/mode-switch.png" width="380" alt="Control briefly reveals Voice + text beside its icon">
 
 <img src=".github/meter.png" width="396" alt="The Voice only icon expands on hover to show Control or click">
 
@@ -44,7 +46,11 @@ VoiceDrop starts with **Voice only** when it recognises GPT-6.3 Astra in Codex o
 
 <img src=".github/modes.png" width="520" alt="Paste Modes with a saved Voice + text choice for GPT-6.3 Astra in Codex">
 
-If a recording starts and stays in Voice only, VoiceDrop sends no audio to ElevenLabs. Text modes can stream audio while you speak. Switching back to Voice only stops the stream, but audio already sent can’t be recalled. Choosing text after starting in Voice only sends the finished clip on release. A failed transcription leaves the audio available for manual paste.
+If a recording starts and stays in Voice only, VoiceDrop sends no audio to ElevenLabs. Text modes can stream audio while you speak. Switching back to Voice only stops the stream, but audio already sent can’t be recalled. Choosing text after starting in Voice only sends the finished clip on release. If no words are heard, VoiceDrop keeps the audio. In Voice + text it still pastes the recording if the destination is safe. Your saved choice stays the same for the next take.
+
+Esc during a recording discards it. Esc while a transcript is pending cancels the text and leaves the finished audio in History.
+
+<img src=".github/recording-cancelled.png" width="213" alt="Recording cancelled"> <img src=".github/transcription-cancelled.png" width="266" alt="Text cancelled, audio saved">
 
 **Edit Dictionary…** opens a list of names and terms, one per line. The newest 100 are sent as spelling hints. The transcript also asks AI agents that can edit files on your Mac to add names it got wrong.
 
@@ -52,7 +58,7 @@ If a recording starts and stays in Voice only, VoiceDrop sends no audio to Eleve
 
 - VoiceDrop uses the system input and records locally. It makes no network requests unless you turn on transcription.
 - VoiceDrop writes ordinary file references or plain text to the local clipboard. Clipboard managers can retain them according to their settings. A delayed transcript won’t replace a newer copy.
-- **Name Files by Topic** puts a short description first, so a clip is easier to find in clipboard history. On macOS 26 or newer, VoiceDrop uses installed speech resources and, when available, Apple’s on-device language model while you speak. It can also use words from an enabled transcript. It never waits for a title before pasting. If it has too little information, it keeps the date-based name.
+- **Name Files by Topic** puts a short description first, so a clip is easier to find in clipboard history. On macOS 26 or newer, VoiceDrop uses installed speech resources and, when available, Apple’s on-device language model while you speak. It requests a title in your Mac’s language and can use words from an available transcript. It never waits for a title before pasting. If it has too little information, it keeps the date-based name.
 - Topics can be visible to other apps. Turn off **Name Files by Topic** in the waveform menu for date-based names on future recordings.
 - Recordings are mono AAC at 24 kHz, up to 15 minutes. At the limit the file is copied for manual paste.
 - **History** in the waveform menu lists your recordings and transcripts by day, so you can copy them again.
