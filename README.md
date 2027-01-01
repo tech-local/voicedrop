@@ -1,34 +1,39 @@
-![VoiceDrop — Paste your voice.](docs/assets/share.jpg)
+[![VoiceDrop — Paste your voice. Hold Fn. Speak. Release to paste.](docs/assets/share.jpg)](https://voicedrop.cool/)
 
-# VoiceDrop
+# VoiceDrop for Mac
 
-**Paste your voice.** A free, open-source menu bar app for macOS. Hold <kbd>Control</kbd> + <kbd>Option</kbd> + <kbd>Space</kbd>, speak, then release. An M4A lands in your draft, ready to send. No waiting for dictation. No transcript to correct.
+Hold <kbd>Fn</kbd> while you talk. Let go and your voice note lands in the draft. Your tone, your timing, your accent. No waiting for dictation.
 
-[Download for Mac](https://github.com/tech-local/voicedrop/releases/latest/download/VoiceDrop.dmg) · [Website](https://voicedrop.cool/) · [Privacy](SECURITY.md) · [Report an issue](https://github.com/tech-local/voicedrop/issues)
+[**Download for Mac**](https://github.com/tech-local/voicedrop/releases/latest/download/VoiceDrop.dmg) · [Watch the 13-second demo](https://voicedrop.cool/assets/voicedrop-demo.mp4) · [Try the modes](https://voicedrop.cool/#modes) · [Privacy](SECURITY.md)
 
-## Try it
+Free and open source. macOS 14 or newer, Apple silicon and Intel. Signed by Tech Local and notarised by Apple. [Release notes and checksum](https://github.com/tech-local/voicedrop/releases/tag/v1.2.2).
 
-[Download VoiceDrop.dmg](https://github.com/tech-local/voicedrop/releases/latest/download/VoiceDrop.dmg), open it and drag VoiceDrop to Applications. Launch it from there. Requires macOS 14 Sonoma or newer on Apple silicon or Intel. The app is signed by Tech Local and notarised by Apple. [Release notes and checksum](https://github.com/tech-local/voicedrop/releases/tag/v1.2.1).
+## Your first voice note
 
-1. Choose a shortcut and grant microphone access. Accessibility is optional. Without it, paste the file yourself with <kbd>⌘</kbd> + <kbd>V</kbd>.
-2. Focus a draft that accepts pasted audio files. Hold the shortcut and wait for the meter to move, especially with Bluetooth headphones.
-3. Speak, then release all the keys. Review your note before sending. Press <kbd>Esc</kbd> while recording to cancel. Nothing else discards a recording.
+1. Open the DMG, drag VoiceDrop to Applications and launch it. Allow Microphone to record and Accessibility for Fn and automatic paste.
+2. In **System Settings → Keyboard**, set **Press 🌐 key to** to **Do Nothing**. If another app already uses Fn, choose another shortcut in VoiceDrop. The waveform menu shows which shortcut is active.
+3. Click a draft that accepts audio files. Hold <kbd>Fn</kbd>, wait for the meter to move and speak. Release to paste. Review your draft and send it when you’re ready.
 
-Your existing Fn dictation shortcut stays available. To use Fn for VoiceDrop instead, choose it in the setup window, allow Accessibility and turn it off in your other dictation app. If the default shortcut is taken, VoiceDrop tries an alternative. The waveform menu shows the active keys and lets you change them, open your history or open at login.
+New installs start with Fn. While you set it up, VoiceDrop offers an available shortcut, usually <kbd>Control</kbd> + <kbd>Option</kbd> + <kbd>Space</kbd>. Without Accessibility you can use that shortcut and paste manually with <kbd>⌘</kbd> + <kbd>V</kbd>. Updates preserve your existing shortcut.
 
-<img src=".github/setup.png" width="546" alt="VoiceDrop setup window with the shortcut, microphone, accessibility, transcription and paste controls">
+<details>
+<summary>See setup on a new Mac</summary>
+
+<img src=".github/setup.png" width="546" alt="VoiceDrop setup showing Fn, the active fallback shortcut, microphone and Accessibility permissions, and Globe key settings">
+
+</details>
 
 ## What gets pasted?
 
-By default you get an audio file, with the sound intact. If you switch apps, the destination changes, or you keep holding modifier keys, VoiceDrop falls back to manual paste. It never presses Send. Your receiving app decides how to handle the attachment and may upload it before you send.
+By default you get the original M4A recording. We’ve tested voice notes with GPT-6.3 Astra in Codex. An app can accept a file without forwarding the sound to its model.
 
-We’ve tested a voice note in the Codex desktop app with an audio-capable model. T3 Code accepted a file in a draft, but that doesn’t guarantee its provider sends the audio to the model. Try [these three notes](docs/assets/three-notes.m4a) and ask which way the pitch goes.
+If you switch drafts or keep holding other keys, VoiceDrop can leave the clip on your clipboard for manual paste. It never presses Send. The receiving app may upload an attachment as soon as it’s pasted.
 
 ## Optional transcription
 
 Transcription is off until you turn it on. Choose **Transcription** in the setup window and add your own [ElevenLabs](https://elevenlabs.io/) API key. The key stays in your keychain. ElevenLabs may charge your account.
 
-With transcription enabled, hover over the icon on the right of the meter to see your current mode. Click it to switch. If Fn is your recording shortcut, you can also **hold Fn and tap Control** once the meter appears. Each tap shows the selected mode for a second. Keep holding Fn until you’re ready to paste.
+**Hold Fn and tap Control** to cycle modes. Each tap shows the selected name for a second. You can also hover over the icon to see the mode or click to change it.
 
 <img src=".github/mode-switch.png" width="380" alt="Control briefly reveals Voice + text beside its icon">
 
@@ -40,7 +45,7 @@ With transcription enabled, hover over the icon on the right of the meter to see
 | Voice + text | Two attachments, an M4A and its matching TXT file |
 | Text only | Plain text, ready to edit |
 
-VoiceDrop starts with **Voice only** when it recognises GPT-6.3 Astra in Codex or ChatGPT. It starts with **Text only** in other apps, including T3 Code and OpenCode, even when the same model is selected. When the picker is unavailable or ambiguous, text is the fallback and any change applies to that recording alone. With transcription off, every recording is voice only.
+With transcription enabled, VoiceDrop picks **Voice only** when it recognises GPT-6.3 Astra in Codex or ChatGPT. It starts with **Text only** in other apps, including T3 Code and OpenCode, even when the same model is selected. When the picker is unavailable or ambiguous, text is the fallback and any change applies to that recording alone. With transcription off, every recording is voice only.
 
 **Paste Modes…** in the waveform menu shows the last detected combination and the automatic defaults. A change during recording is remembered for that app and model across thinking levels. Choose **Auto** to remove one override or **Reset All** to clear them all, including older app choices. Recognition needs Accessibility and a supported model picker next to the focused editor. Some clients and layouts hide the model.
 
@@ -83,6 +88,6 @@ node scripts/check-site.mjs
 packaging/build-dmg.sh --test
 ```
 
-[Native build and signing](mac/README.md) · [DMG layout and validation](packaging/README.md) · [Security](SECURITY.md) · [Operations](OPERATIONS.md)
+[Native build and signing](mac/README.md) · [DMG layout and validation](packaging/README.md) · [Security](SECURITY.md) · [Operations](OPERATIONS.md) · [Report an issue](https://github.com/tech-local/voicedrop/issues)
 
 Built in South Africa by [Tech Local](https://techlocal.co.za/). [MIT licence](LICENSE).

@@ -5,7 +5,7 @@ import CoreText
 let dir = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
 let fontURL = dir.appendingPathComponent("build/studio/Medium.ttf")
 guard CTFontManagerRegisterFontsForURL(fontURL as CFURL, .process, nil) else {
-  fatalError("Render the keyboard first")
+  fatalError("Render the Fn key first")
 }
 let typeSpec = CTFontManagerCreateFontDescriptorsFromURL(fontURL as CFURL) as! [CTFontDescriptor]
 let fontName = CTFontDescriptorCopyAttribute(typeSpec.first!, kCTFontNameAttribute) as! String
@@ -54,11 +54,11 @@ asset("docs/assets/mark-192.png", NSRect(x: 72, y: 508, width: 52, height: 52))
 title("VoiceDrop", 31, -1.4, 138, 513)
 title("Paste your", 92, -4.5, 65, 308)
 title("voice.", 92, -4.5, 65, 218)
-title("Open-source voice notes for Mac", 24, -0.6, 72, 125, NSColor(white: 0.78, alpha: 1))
-let x = 498.0
-let y = 72.0
-let w = 686.0
-let h = 493.92
+title("Hold Fn. Speak. Release to paste.", 24, -0.6, 72, 125, NSColor(white: 0.78, alpha: 1))
+let x = 552.0
+let y = 42.0
+let w = 582.0
+let h = w * 0.94
 g.saveGState()
 g.setShadow(
   offset: CGSize(width: 0, height: -24), blur: 29,

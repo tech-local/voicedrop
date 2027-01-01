@@ -1,5 +1,4 @@
-import { peaks } from "./assets/peaks.js";
-import { projection } from "./assets/pad.js";
+import { projection } from "./assets/key.js";
 
 const $ = selector => document.querySelector(selector);
 const motion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -8,13 +7,10 @@ const pad = $(".pad");
 const model = $(".model");
 const display = $("#display");
 const device = $("#device");
-const trace = $(".trace");
-const player = $("#play");
-const audio = $("#example");
 const signal = $(".signal");
 const ctx = signal.getContext("2d");
 const lcd = display.getContext("2d");
-const scrub = trace.getContext("2d");
+
 const formatTime = seconds => "0:" + String(Math.floor(Math.max(0,seconds))).padStart(2, "0");
 const clamp = n => Math.max(0, Math.min(1,n));
 
@@ -23,13 +19,10 @@ function fit() {
   const a = projection.topLeft, b = projection.topRight, c = projection.bottomLeft;
   const w = display.clientWidth, h = display.clientHeight;
   display.style.transform = `matrix(${b[0]-a[0]},${(b[1]-a[1])*h/w},${(c[0]-a[0])*w/h},${c[1]-a[1]},${a[0]*w},${a[1]*h})`;
-  for (const canvas of [signal,trace]) {
-    const ratio = Math.min(2, devicePixelRatio);
-    canvas.width = Math.round(canvas.clientWidth * ratio);
-    canvas.height = Math.round(canvas.clientHeight * ratio);
-    canvas.getContext("2d").setTransform(ratio,0,0,ratio,0,0);
-  }
-  waveform();
+  const ratio = Math.min(2, devicePixelRatio);
+  signal.width = Math.round(signal.clientWidth * ratio);
+  signal.height = Math.round(signal.clientHeight * ratio);
+  ctx.setTransform(ratio,0,0,ratio,0,0);
   draw(performance.now());
 }
 function bar(c,x,y,width,h) {
@@ -37,38 +30,58 @@ function bar(c,x,y,width,h) {
   c.roundRect(x,y,width,h,width/2);
   c.fill();
 }
-function waveform() {
-  const w=trace.clientWidth, h=trace.clientHeight;
-  const progress=audio.currentTime/(audio.duration||4);
-  scrub.clearRect(0,0,w,h);
-  const n=Math.floor(w/5);
-  for(let i=0;i<n;i++) {
-    const p=i/n;
-    const peak=Math.max(...peaks.slice(Math.floor(p*peaks.length),Math.ceil((i+1)/n*peaks.length)));
-    const height=Math.max(4,Math.sqrt(peak*.01)*h*.92);
-    scrub.fillStyle = p<progress ? "#ff685c" : "#8e8b8e";
-    bar(scrub,i*5,h/2-height/2,2.8,height);
+// The film loads on request. The link also works without dialog support or JS.
+const demo = $("#demo");
+const film = demo.querySelector("video");
+const watch = $(".watch");
+if (typeof demo.showModal === "function") {
+  watch.addEventListener("click", event => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    demo.showModal();
+    if (film.hidden) return;
+    film.currentTime = 0;
+    film.play().catch(() => { /* Native controls remain available. */ });
+  });
+  demo.querySelector(".close").addEventListener("click", () => demo.close());
+  demo.addEventListener("click", event => {
+    if (event.target !== demo) return;
+    const rect = demo.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX > rect.right ||
+        event.clientY < rect.top || event.clientY > rect.bottom) demo.close();
+  });
+  demo.addEventListener("close", () => { film.pause(); watch.focus({ preventScroll: true }); });
+  film.addEventListener("error", () => {
+    film.hidden = true;
+    demo.querySelector(".film-error").hidden = false;
+  });
+}
+
+// Animate one short example of Auto, then a saved choice. Any manual input
+// owns the preview from that point, including tabbing into the radio group.
+const preview = $(".preview");
+const examples = $(".examples");
+let tour;
+function stopTour() {
+  tour?.disconnect();
+  clearTimeout(firstStep);
+  clearTimeout(lastStep);
+  examples.setAttribute("aria-live","polite");
+}
+let firstStep, lastStep;
+if (!motion.matches) {
+  tour = new IntersectionObserver(([entry]) => {
+    if (entry.intersectionRatio < .65 || document.hidden) return;
+    tour.disconnect();
+    firstStep = setTimeout(() => { preview.querySelector('[value="text"]').checked=true; }, 1650);
+    lastStep = setTimeout(() => { preview.querySelector('[value="both"]').checked=true; }, 3450);
+  }, {threshold:.65});
+  tour.observe(preview);
+  for (const event of ["pointerdown","focusin","change"]) {
+    preview.addEventListener(event,stopTour,{once:true});
   }
-  $("#elapsed").textContent=formatTime(audio.currentTime ? audio.currentTime : 4);
-}
-function trackState() {
-  const playing=!audio.paused;
-  player.classList.toggle("playing",playing);
-  player.setAttribute("aria-label",playing?"Pause sample":"Play the three-note sample");
-  player.querySelector("img").src=playing?"assets/pause.svg":"assets/play.svg";
-  waveform();
-  if(playing) requestAnimationFrame(trackTick);
-}
-function trackTick() {
-  waveform();
-  if(!audio.paused) requestAnimationFrame(trackTick);
-}
-for(const e of ["play","pause","ended"]) audio.addEventListener(e,trackState);
-player.addEventListener("click",async()=>{
-  if(!audio.paused) {audio.pause();return;}
-  try { if(audio.ended) audio.currentTime=0; await audio.play(); }
-  catch { $(".description").textContent="Playback unavailable. Save the sample to listen."; }
-});
+  motion.addEventListener("change", stopTour, {once:true});
+} else stopTour();
 
 // The interactive demo is synthetic. No audio input, pasteboard or recording APIs.
 let press=0, start=0, held=false, releaseTime=0, visible=true;
@@ -84,7 +97,7 @@ function loadFrames(){
   for(let i=1;i<=5;i++){
     const im=new Image();
     im.decoding="async";
-    im.src=new URL(`./assets/pad${i}.webp`,import.meta.url).href;
+    im.src=new URL(`./assets/fn${i}.webp`,import.meta.url).href;
     frames.push(im);
   }
 }
@@ -112,7 +125,7 @@ function begin(){
   held=true;start=performance.now();releaseTime=0;
   stage.classList.add("recording");
   hint.textContent="Release to paste";
-  outcome.textContent="Demo recording. Release to attach the sample.";
+  outcome.textContent="Demo recording. Release to attach the voice note.";
   timer=setTimeout(finish,15000);
   resume();
 }
@@ -252,7 +265,7 @@ new IntersectionObserver(entries=>{
   if(visible)resume();else if(held)cancel();
 }).observe(stage);
 document.addEventListener("visibilitychange",()=>{
-  if(document.hidden){cancel();audio.pause()}
+  if(document.hidden){cancel();film.pause();if(firstStep)stopTour()}
   else resume();
 });
 motion.addEventListener("change",()=>{draw(performance.now());resume()});

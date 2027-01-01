@@ -1,4 +1,4 @@
-"""VoiceDrop — an original three-key studio instrument for the interactive web demo."""
+"""VoiceDrop — a single microphone key for the interactive web demo."""
 import bpy, json, os
 from math import sin, cos, pi
 from mathutils import Vector
@@ -9,7 +9,7 @@ root.mkdir(exist_ok=True, parents=True)
 from fontTools.ttLib import TTFont
 from fontTools.varLib.instancer import instantiateVariableFont
 fontPath=Path(__file__).resolve().parent.parent / 'docs' / 'assets' / 'geist.woff2'
-typeface=instantiateVariableFont(TTFont(fontPath),{'wght':525})
+typeface=instantiateVariableFont(TTFont(fontPath),{'wght':560})
 typeface.flavor=None
 typeface.save(root/'Medium.ttf')
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -22,8 +22,8 @@ scene.render.threads=8
 scene.cycles.max_bounces=5
 scene.cycles.transparent_max_bounces=6
 scene.cycles.use_adaptive_sampling=True
-scene.render.resolution_x=int(os.environ.get('SIZE','1600'))
-scene.render.resolution_y=round(scene.render.resolution_x*0.72)
+scene.render.resolution_x=int(os.environ.get('SIZE','1280'))
+scene.render.resolution_y=round(scene.render.resolution_x*0.94)
 scene.render.resolution_percentage=100
 scene.render.film_transparent=True
 scene.render.image_settings.file_format='PNG'
@@ -56,17 +56,13 @@ titan=mat('Machined graphite',(.148,.148,.165),.32,.84,(170,.22,.012))
 edge=mat('Polished chamfers',(.58,.55,.52),.24,.88)
 satin=mat('Satin anodised aluminium',(.31,.309,.325),.31,.77,(210,.25,.009))
 rubber=mat('Black gasket',(.008,.008,.01),.58,.05)
-ink=mat('Typeset legends',(.019,.019,.021),.4)
 cavity=mat('Black recess',(.001,.001,.001),.84)
 glass=mat('Smoked glass',(.006,.006,.01),.2,.26)
-keycap=mat('Warm grey keycaps',(.654,.631,.597),.41,.04,(105,.23,.013))
-capshadow=mat('Key skirt',(.32,.31,.29),.43,.04,(130,.20,.008))
-red=mat('Vermilion',(.86,.046,.032),.36,.055,(110,.16,.01))
+red=mat('Vermilion',(.93,.037,.021),.36,.055,(110,.16,.01))
 redside=mat('Coral lower edge',(.48,.016,.009),.36,.035)
 white=mat('Ivory on red',(.98,.96,.89),.32)
 led=mat('LED',(.9,.014,.004),.28,0,emit=((1,.048,.022),5))
 blackmetal=mat('Recessed alloy',(.035,.034,.036),.29,.82)
-typeset=mat('Light ink',(.69,.68,.68),.38,.15)
 def attach(mesh,name,material):
     ob=bpy.data.objects.new(name,mesh);bpy.context.collection.objects.link(ob)
     if material:ob.data.materials.append(material)
@@ -124,56 +120,39 @@ def text(name,x,y,z,content,size,material,align='CENTER'):
     f=bpy.data.curves.new(name,'FONT');f.font=font;f.size=size;f.body=content
     f.align_x=align;f.align_y='CENTER';f.resolution_u=12;f.extrude=.0006
     o=attach(f,name,material);o.location=(x,y,z);return o
-# Bevels are real geometry. The seam and chamfer catch separate lights.
-box('Underside',0,0,-.08,7.98,3.49,.18,.5,.07,rubber)
-box('Lower shell',0,0,0,8.12,3.64,.36,.54,.09,titan)
-box('Parting line',0,0,.292,8.115,3.635,.046,.54,.012,rubber)
-loft('Upper deck',0,0,[(.318,8.08,3.60,.53),(.342,8.136,3.655,.55),(.54,8.136,3.655,.55),(.58,8.112,3.63,.537),(.607,8.05,3.568,.505),(.612,8.026,3.544,.496)],satin,[0,3],edge)
-box('Well chamfer',0,-.524,.607,7.72,2.10,.024,.348,.01,edge)
-box('Keyboard well',0,-.524,.612,7.666,2.054,.026,.328,.008,rubber)
-box('Inside',0,-.524,.635,7.59,1.975,.012,.29,.005,cavity)
-# Smoked glass top strip, tactile speaker perforations, bright power dot.
-box('LCD inset',.08,1.095,.61,3.92,.815,.026,.218,.009,edge)
-box('LCD frame',.08,1.095,.62,3.876,.782,.031,.201,.012,rubber)
-box('OLED glass',.08,1.095,.642,3.816,.729,.026,.188,.01,glass)
-dot('Socket',-3.487,1.095,.61,.087,.012,blackmetal)
-dot('Signal',-3.487,1.095,.624,.055,.009,led)
-text('Wordmark',-3.27,1.095,.613,'VoiceDrop',.26,ink,'LEFT')
-for i in range(10):
+# A single stepped key in a satin shell. The LED and display stay on the deck.
+box('Underside',0,0,-.105,4.35,3.90,.20,.55,.09,rubber)
+box('Lower shell',0,0,0,4.54,4.09,.42,.62,.105,titan)
+box('Parting line',0,0,.352,4.542,4.092,.04,.625,.012,rubber)
+loft('Upper deck',0,0,[(.378,4.51,4.06,.60),(.402,4.564,4.115,.635),(.64,4.564,4.115,.635),(.68,4.54,4.09,.62),(.707,4.49,4.03,.59),(.712,4.46,4.0,.56)],satin,[0,3],edge)
+y=-.54
+box('Well chamfer',0,y,.709,4.07,2.61,.024,.442,.01,edge)
+box('Keyboard well',0,y,.714,4.005,2.55,.026,.416,.008,rubber)
+box('Inside',0,y,.736,3.93,2.49,.012,.398,.005,cavity)
+box('LCD inset',-.094,1.438,.71,3.01,.776,.026,.218,.009,edge)
+box('LCD frame',-.094,1.438,.72,2.96,.737,.031,.201,.012,rubber)
+box('OLED glass',-.094,1.438,.743,2.89,.68,.026,.188,.01,glass)
+dot('Socket',-1.872,1.438,.71,.086,.012,blackmetal)
+dot('Signal',-1.872,1.438,.724,.058,.012,led)
+for i in range(3):
     for j in range(4):
-        x=2.34+i*.143;y=1.095+(j-1.5)*.144
-        if (i==0 or i==9) and (j==0 or j==3):continue
-        dot('CNC',x,y,.608,.05,.007,edge)
-        dot('Grille',x,y+.006,.615,.042,.004,cavity)
-keys=[]
-def makekey(x,w,name,base,low):
-    y=-.524
-    shadow=box(name+' surround',x,y,.64,w+.032,1.863,.037,.242,.015,blackmetal)
-    start=set(bpy.context.scene.objects)
-    loft(name,x,y,[(.40,w-.08,1.74,.223),(.54,w,1.822,.245),(.717,w,1.822,.245),(.755,w-.014,1.809,.242),(.90,w-.065,1.758,.236),(1.015,w-.135,1.69,.224),(1.058,w-.176,1.647,.22),(1.088,w-.24,1.583,.206),(1.1,w-.316,1.507,.193),(1.102,w-.39,1.43,.176)],base,[0,1,2],low)
-    z=1.103
-    if name=='control':
-        stroke(name,[(x-.184,y+.154),(x,y+.353),(x+.184,y+.154)],z,.053,ink)
-        text('control',x,y-.30,z,'control',.286,ink)
-    elif name=='option':
-        stroke(name,[(x-.269,y+.45),(x-.139,y+.45),(x+.094,y+.084),(x+.266,y+.084)],z,.054,ink)
-        stroke(name,[(x+.055,y+.45),(x+.266,y+.45)],z,.054,ink)
-        text('option',x,y-.30,z,'option',.286,ink)
-    else:
-        # The same silhouette as the app icon, modelled on the long key.
-        x0=x;y0=y
-        box('Mic',x,y+.103,z-.002,.288,.513,.01,.144,.002,white)
-        pts=[(x-.243,y+.083)]+[(x+.243*cos(a),y+.008+.243*sin(a)) for a in [pi+i*pi/30 for i in range(31)]]+[(x+.243,y+.083)]
-        stroke('Pickup',pts,z,.052,white)
-        stroke('Staff',[(x,y-.235),(x,y-.39)],z,.066,white)
-        for s in (-1,1):
-            stroke('Level',[(x+s*.374,y-.074),(x+s*.374,y+.192)],z,.055,white)
-        for s in (-1,1):
-            stroke('Dash',[(x+s*.87,y),(x+s*1.22,y)],z,.023,white)
-    objs=list(set(bpy.context.scene.objects)-start);keys.append([(o,o.location.z) for o in objs])
-makekey(-2.796,1.785,'control',keycap,capshadow)
-makekey(-.887,1.785,'option',keycap,capshadow)
-makekey(1.903,3.593,'space',red,redside)
+        x=1.64+i*.139;y0=1.438+(j-1.5)*.14
+        if i==2 and j==3:continue
+        dot('CNC',x,y0,.708,.05,.007,edge)
+        dot('Grille',x,y0+.006,.715,.043,.004,cavity)
+box('Key surround',0,y,.74,3.855,2.398,.037,.38,.015,blackmetal)
+start=set(scene.objects)
+loft('Fn',0,y,[(.52,3.68,2.25,.35),(.69,3.81,2.36,.372),(.842,3.81,2.36,.372),(.89,3.79,2.34,.365),(1.12,3.716,2.27,.35),(1.242,3.642,2.196,.342),(1.30,3.586,2.14,.33),(1.34,3.522,2.076,.312),(1.36,3.45,2.004,.292),(1.364,3.37,1.924,.27)],red,[0,1,2],redside)
+z=1.366
+k=1.55
+box('Mic',0,y+.103*k,z-.002,.288*k,.513*k,.011,.144*k,.002,white)
+pts=[(-.243*k,y+.083*k)]+[(.243*k*cos(a),y+k*(.008+.243*sin(a))) for a in [pi+i*pi/36 for i in range(37)]]+[(.243*k,y+.083*k)]
+stroke('Pickup',pts,z,.052*k,white)
+stroke('Staff',[(0,y-.235*k),(0,y-.39*k)],z,.066*k,white)
+for side in (-1,1):
+    stroke('Level',[(side*.374*k,y-.074*k),(side*.374*k,y+.192*k)],z,.055*k,white)
+text('Fn legend',-1.30,y-.59,z,'fn',.39,white)
+key=[(o,o.location.z) for o in set(scene.objects)-start]
 def area(name,pos,aim,power,size,color,h=None):
     data=bpy.data.lights.new(name,'AREA');data.energy=power;data.shape='RECTANGLE'
     data.size=size;data.size_y=h or size;data.color=color
@@ -184,22 +163,21 @@ area('Front strip',(2,-7,.1),(0,0,.5),115,5.4,(.8,.84,1),.65)
 area('Cool edge',(-5,2,2),(-1,0,.5),160,3.2,(.88,.91,1),1)
 area('Red rim',(6,.5,.7),(2,0,.4),184,3.4,(1,.093,.05),1.2)
 data=bpy.data.cameras.new('Product');cam=attach(data,'Camera',None)
-cam.location=(float(os.getenv('CX','-4.1')),-9.5,float(os.getenv('CZ','13.3')))
-v=(Vector((0,0,.485))-cam.location).to_track_quat('-Z','Y')
+cam.location=(float(os.getenv('CX','-4.8')),-9.5,float(os.getenv('CZ','11.6')))
+v=(Vector((0,0,.65))-cam.location).to_track_quat('-Z','Y')
 cam.rotation_euler=v.to_euler()
-data.type='ORTHO';data.ortho_scale=float(os.getenv('SCALE','9.7'))
+data.type='ORTHO';data.ortho_scale=float(os.getenv('SCALE','6.7'))
 scene.camera=cam
 bpy.context.view_layer.update()
 def project(v):
     p=world_to_camera_view(scene,cam,Vector(v))
     return [round(p.x,6),round(1-p.y,6)]
 prefix=os.getenv('PREFIX','hi')
-meta={'topLeft':project((-1.711,1.352,.675)),'topRight':project((1.871,1.352,.675)),'bottomLeft':project((-1.711,.838,.675)),'keys':[project((x,-.524,1.103)) for x in [-2.796,-.887,1.903]]}
+meta={'topLeft':project((-1.415,1.659,.78)),'topRight':project((1.227,1.659,.78)),'bottomLeft':project((-1.415,1.217,.78))}
 (root/(prefix+'.json')).write_text(json.dumps(meta))
 print('Projection',meta,flush=True)
 for frame in os.getenv('STEPS','0,5,1,2,3,4').split(','):
     t=int(frame)
-    for j,objs in enumerate(keys):
-        for o,z in objs:o.location.z=z-.317*min(1,max(0,(t-j)/3))
+    for o,z in key: o.location.z=z-.411*t/5
     scene.render.filepath=str(root/(prefix+str(t)+'.png'))
     bpy.ops.render.render(write_still=True)

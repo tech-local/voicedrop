@@ -2,7 +2,7 @@ import AppKit
 import Carbon
 
 enum ShortcutChoice: String, CaseIterable {
-  case controlOptionSpace, controlShiftSpace, controlShiftM, controlOptionM, fn
+  case fn, controlOptionSpace, controlShiftSpace, controlShiftM, controlOptionM
 
   private var usesOption: Bool { self == .controlOptionSpace || self == .controlOptionM }
   private var space: Bool { self == .controlOptionSpace || self == .controlShiftSpace }
@@ -27,11 +27,49 @@ enum ShortcutChoice: String, CaseIterable {
   func isHeld(in flags: CGEventFlags) -> Bool { flags.contains(modifiers) }
 
   static func pick(
-    _ preferred: Self, voiceOver: Bool, register: (Self) -> Bool
+    _ preferred: Self, voiceOver: Bool, current: Self? = nil, fnReady: Bool = false,
+    register: (Self) -> Bool
   ) -> Self? {
-    // Fn needs Accessibility and may belong to another dictation app. Never fall back to it.
-    let options = [preferred] + allCases.filter { $0 != preferred && $0 != .fn }
-    return options.first { $0.allowed(voiceOver: voiceOver) && register($0) }
+    // Never fall back to a bare modifier. Keep a working chord while setting up Fn.
+    if preferred == .fn {
+      if fnReady && register(.fn) { return .fn }
+      if let current, current != .fn, current.allowed(voiceOver: voiceOver) { return current }
+    } else if preferred.allowed(voiceOver: voiceOver) && register(preferred) {
+      return preferred
+    }
+    return allCases.first {
+      $0 != .fn && $0 != preferred && $0.allowed(voiceOver: voiceOver) && register($0)
+    }
+  }
+}
+
+struct ShortcutPreference: Equatable {
+  let choice: ShortcutChoice
+  // Earlier versions let users explicitly choose Fn alongside a macOS action. Honour that choice.
+  var legacyFn = false
+  private static let automatic = "fnIfAvailable"
+
+  static func load(from store: UserDefaults) -> Self {
+    if let raw = store.string(forKey: "shortcut") {
+      if raw == automatic { return Self(choice: .fn) }
+      let saved = ShortcutChoice(rawValue: raw) ?? .controlOptionSpace
+      return Self(choice: saved, legacyFn: saved == .fn)
+    }
+    // Before 1.2.2, opening setup without picking a shortcut left no saved preference.
+    if store.bool(forKey: "openedSetup") { return Self(choice: .controlOptionSpace) }
+    let initial = Self(choice: .fn)
+    initial.save(to: store)
+    return initial
+  }
+
+  func save(to store: UserDefaults) {
+    let value = choice == .fn && !legacyFn ? Self.automatic : choice.rawValue
+    store.set(value, forKey: "shortcut")
+  }
+
+  func canUseFn(_ settings: FnSettings?) -> Bool {
+    guard choice == .fn, let settings else { return false }
+    return settings.trusted && (settings.systemActionOff || legacyFn)
   }
 }
 
@@ -130,12 +168,12 @@ final class Shortcut {
     return (sequence, ref)
   }
 
-  func configure(preferred: ShortcutChoice, voiceOver: Bool) {
-    if active?.allowed(voiceOver: voiceOver) == false { clear() }
-    if active == .fn && !AXIsProcessTrusted() { clear() }
-    // Keep the working shortcut while Fn waits for Accessibility.
-    if preferred == .fn, active != nil, !select(.fn, voiceOver: voiceOver) { return }
-    _ = ShortcutChoice.pick(preferred, voiceOver: voiceOver) { select($0, voiceOver: voiceOver) }
+  func configure(preferred: ShortcutPreference, voiceOver: Bool, settings: FnSettings?) {
+    let ready = preferred.canUseFn(settings)
+    if active?.allowed(voiceOver: voiceOver) == false || (active == .fn && !ready) { clear() }
+    _ = ShortcutChoice.pick(
+      preferred.choice, voiceOver: voiceOver, current: active, fnReady: ready
+    ) { select($0, voiceOver: voiceOver) }
   }
 
   // On a conflict keep the working shortcut. Ignore queued events from the old registration.

@@ -87,6 +87,19 @@ struct FnGate {
   mutating func reset() { self = FnGate() }
 }
 
+struct FnSettings: Equatable {
+  let trusted: Bool
+  let systemActionOff: Bool
+
+  static var current: Self {
+    // A missing preference isn't confirmation that the Globe key is set to Do Nothing.
+    let action =
+      CFPreferencesCopyAppValue(
+        "AppleFnUsageType" as CFString, "com.apple.HIToolbox" as CFString) as? Int
+    return Self(trusted: AXIsProcessTrusted(), systemActionOff: action == 0)
+  }
+}
+
 // Carbon can't register a bare modifier. This watches modifiers and Esc, never typed keys.
 final class FnKey {
   private var monitors: [Any] = []
@@ -94,12 +107,6 @@ final class FnKey {
   private var gate = FnGate()
   private var poll: Timer?
   private let changed: (FnGate.Change) -> Void
-
-  // macOS has its own action for this key, such as the emoji picker. Zero is Do Nothing.
-  static var systemActionOff: Bool {
-    CFPreferencesCopyAppValue("AppleFnUsageType" as CFString, "com.apple.HIToolbox" as CFString)
-      as? Int == 0
-  }
 
   init?(changed: @escaping (FnGate.Change) -> Void) {
     self.changed = changed

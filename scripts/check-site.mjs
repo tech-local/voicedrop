@@ -14,7 +14,18 @@ assert.equal([...html.matchAll(/<h1\b/g)].length, 1);
 assert.match(html, /https:\/\/github.com\/tech-local\/voicedrop/);
 assert.match(html, /href="#privacy">Privacy/);
 assert.match(html, /No waiting for dictation\./);
-assert.match(html, /No transcript to correct\./);
+assert.match(html, /Hold Fn/);
+assert.doesNotMatch(html + script, /three-notes|peaks[.]js|Save sample|No transcript to correct|three-key|<audio/i);
+assert.match(html, /<video[^>]+controls[^>]+preload="none"/);
+assert.doesNotMatch(html, /autoplay/i);
+assert.equal([...html.matchAll(/name="preview"/g)].length, 3);
+for (const mode of ["voice","both","text"]) {
+  assert.ok(html.includes('src="assets/mode-'+mode+'.png"'));
+}
+const plist = await readFile(new URL("../mac/Info.plist", import.meta.url), "utf8");
+const version = plist.match(/CFBundleShortVersionString<\/key>\s*<string>([^<]+)/)[1];
+assert.ok(html.includes("/releases/tag/v" + version + '">v' + version + "</a>"),"Check release link");
+assert.match(html, /id="demo"/);
 assert.ok(!/getUserMedia|mediaDevices/.test(html));
 const primary = html.match(/<a class="download" href="([^"]+)".*?<\/a>/)[0];
 assert.ok(primary.includes("Download for Mac"));
@@ -32,8 +43,8 @@ assert.equal(ids.length, new Set(ids).size);
 const assets = new Set([...html.matchAll(/\s(?:src|href)="([^"]+)"/g)].map(x => x[1]));
 for (const x of style.matchAll(/url\(["']?([^"')]+)["']?\)/g)) assets.add(x[1]);
 for (const icon of manifest.icons) assets.add(icon.src);
-for (const file of ["pad.js", "peaks.js", "pause.svg", "play.svg", "share.jpg"]) assets.add("assets/"+file);
-for (let i=0; i<6; i++) assets.add("assets/pad"+i+".webp");
+for (const file of ["key.js", "share.jpg"]) assets.add("assets/"+file);
+for (let i=0; i<6; i++) assets.add("assets/fn"+i+".webp");
 for (const ref of assets) {
   if (ref.startsWith("#")) { assert.ok(ids.includes(ref.slice(1)), "Missing anchor " + ref); continue; }
   if (ref.startsWith("https://")) continue;

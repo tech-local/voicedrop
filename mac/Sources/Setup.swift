@@ -12,16 +12,20 @@ struct SetupStatus: Equatable {
   var microphone: AVAuthorizationStatus
   var pasteOnRelease: Bool
   var trusted: Bool
-  var pasteRequested = false
+  var accessRequested = false
   var transcribing = false
+  var fn: FnSettings?
 
-  var instructions: String {
-    let start = "Hold your shortcut and wait for the meter to move.\n"
-    switch pasteAction {
-    case .granted: return start + "Speak, then release to paste. You choose when to send."
-    case .request: return start + "Speak, then release. VoiceDrop can paste into your draft."
-    default: return start + "Speak, then release. Paste with ⌘V when you’re ready."
-    }
+  func instructions(active: ShortcutChoice?) -> String {
+    guard let active else { return "Choose an available recording shortcut." }
+    let start =
+      fn != nil && active != .fn
+      ? "While you set up Fn, hold \(active.spoken) to record.\n"
+      : "Hold \(active.spoken) and wait for the meter to move.\n"
+    return start
+      + (pasteOnRelease && trusted
+        ? "Speak, then release to paste. You choose when to send."
+        : "Speak, then release. Paste with ⌘V when you’re ready.")
   }
 
   var micAction: Action {
@@ -41,13 +45,22 @@ struct SetupStatus: Equatable {
     }
   }
 
-  var pasteAction: Action {
-    guard pasteOnRelease else { return .off }
-    return trusted ? .granted : (pasteRequested ? .settings : .request)
+  var accessAction: Action {
+    guard pasteOnRelease || fn != nil else { return .off }
+    let allowed = pasteOnRelease ? trusted : fn?.trusted == true
+    return allowed ? .granted : (accessRequested ? .settings : .request)
   }
 
-  var pasteDetail: String {
-    switch pasteAction {
+  var accessDetail: String {
+    if let fn {
+      if !pasteOnRelease {
+        return fn.trusted ? "Allowed for Fn. Paste with ⌘V." : "Needed for Fn. Paste with ⌘V."
+      }
+      if trusted { return "Allowed for Fn and automatic paste." }
+      if fn.trusted { return "Fn has access. Allow automatic paste." }
+      return "Needed for Fn and automatic paste."
+    }
+    switch accessAction {
     case .granted: return "Allowed. VoiceDrop presses ⌘V for you."
     case .off: return "Copy only. Press ⌘V to paste."
     case .settings: return "Enable VoiceDrop or paste with ⌘V."
@@ -75,10 +88,14 @@ final class SetupWindow: NSWindow {
   let modes = NSButton(title: "Edit Defaults…", target: nil, action: nil)
   private let modeDetail = NSTextField(labelWithString: "")
   let shortcut = NSPopUpButton()
+  let keyboard = NSButton(title: "Keyboard Settings…", target: nil, action: nil)
+  private lazy var globeRow = Self.row(
+    "globe", "Globe key in macOS",
+    NSTextField(labelWithString: "Choose “Do Nothing” for the 🌐 key."), keyboard)
   let paste = NSButton(checkboxWithTitle: "Paste on release", target: nil, action: nil)
   private let instructions = NSTextField(labelWithString: "")
   private let micDetail = NSTextField(labelWithString: "")
-  private let pasteDetail = NSTextField(labelWithString: "")
+  private let accessDetail = NSTextField(labelWithString: "")
   private let keyDetail = NSTextField(labelWithString: "")
   private let transcriptionDetail = NSTextField(labelWithString: "")
 
@@ -113,11 +130,13 @@ final class SetupWindow: NSWindow {
       shortcut.lastItem?.representedObject = choice.rawValue
     }
     shortcut.setAccessibilityLabel("Recording shortcut")
+    keyboard.setAccessibilityHelp("Set the Fn or Globe key to Do Nothing in Keyboard settings.")
     let rows = Self.column(
       [
         Self.row("keyboard", "Recording shortcut", keyDetail, shortcut),
         Self.row("mic.fill", "Microphone", micDetail, microphone),
-        Self.row("accessibility", "Accessibility", pasteDetail, accessibility),
+        Self.row("accessibility", "Accessibility", accessDetail, accessibility),
+        globeRow,
         Self.row("text.bubble", "Transcription", transcriptionDetail, transcription),
         Self.row("slider.horizontal.3", "Paste modes", modeDetail, modes),
       ], spacing: 0)
@@ -132,7 +151,7 @@ final class SetupWindow: NSWindow {
     rows.centerXAnchor.constraint(equalTo: group.centerXAnchor).isActive = true
     rows.centerYAnchor.constraint(equalTo: group.centerYAnchor).isActive = true
     group.widthAnchor.constraint(equalToConstant: 490).isActive = true
-    group.heightAnchor.constraint(equalToConstant: 316).isActive = true
+    group.heightAnchor.constraint(equalTo: rows.heightAnchor, constant: 6).isActive = true
 
     let privacy = NSTextField(
       labelWithString:
@@ -198,12 +217,17 @@ final class SetupWindow: NSWindow {
       button.setAccessibilityLabel("\(permission), \(action.rawValue)")
       button.setAccessibilityHelp(text)
     }
-    instructions.stringValue = state.instructions
+    let showGlobe = state.fn?.systemActionOff == false
+    globeRow.isHidden = !showGlobe
+    let height: CGFloat = showGlobe ? 614 : 552
+    if contentView?.bounds.height != height { setContentSize(NSSize(width: 546, height: height)) }
+    instructions.stringValue = state.instructions(active: active)
     micDetail.stringValue = state.micDetail
-    pasteDetail.stringValue = state.pasteDetail
+    accessDetail.stringValue = state.accessDetail
     update(microphone, action: state.micAction, permission: "Microphone", text: state.micDetail)
     update(
-      accessibility, action: state.pasteAction, permission: "Accessibility", text: state.pasteDetail
+      accessibility, action: state.accessAction, permission: "Accessibility",
+      text: state.accessDetail
     )
     transcriptionDetail.stringValue = state.transcriptionDetail
     update(
@@ -212,8 +236,8 @@ final class SetupWindow: NSWindow {
     modeDetail.stringValue =
       state.transcribing
       ? (active == .fn
-        ? "Tap Control or click the meter to switch."
-        : "Click the meter to switch while recording.")
+        ? "Tap Control or click the mode icon."
+        : "Click the mode icon while recording.")
       : "Voice only. Turn on transcription for text."
     modes.setAccessibilityLabel("Edit paste mode defaults")
     modes.setAccessibilityHelp(modeDetail.stringValue)
@@ -221,11 +245,17 @@ final class SetupWindow: NSWindow {
     for (index, choice) in ShortcutChoice.allCases.enumerated() {
       shortcut.item(at: index + 1)?.isEnabled = choice.allowed(voiceOver: voiceOver)
     }
-    shortcut.selectItem(withTitle: active?.spoken ?? "Choose…")
-    keyDetail.stringValue =
-      note
-      ?? (voiceOver ? "VoiceOver uses Control Option." : "Press Esc while recording to discard.")
-    shortcut.setAccessibilityHelp(keyDetail.stringValue)
+    let selected = state.fn == nil ? active : .fn
+    shortcut.selectItem(withTitle: selected?.spoken ?? "Choose…")
+    if let note {
+      keyDetail.stringValue = note
+    } else if state.fn != nil {
+      keyDetail.stringValue = "If another app uses Fn, switch keys."
+    } else {
+      keyDetail.stringValue =
+        voiceOver ? "VoiceOver uses Control Option." : "Press Esc while recording to discard."
+    }
+    shortcut.setAccessibilityHelp(instructions.stringValue + " " + keyDetail.stringValue)
   }
 
   // Say where audio goes before anything can be sent there.
