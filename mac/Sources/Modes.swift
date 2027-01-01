@@ -56,7 +56,8 @@ enum ModelPicker {
   // Only exact, versioned selections. Never store a raw UI label, a workspace
   // nickname, "Auto" or a family name without its model version.
   static let models = [
-    "GPT-6.3 Astra", "GPT-6.2 Astra", "GPT-6.2 Sol", "GPT-6 Astra", "GPT-6 Sol",
+    "GPT-6.3 Astra", "GPT-6.2 Astra", "GPT-6.2 Sol", "GPT-6.1 Terra", "GPT-6.1 Sol",
+    "GPT-6 Astra", "GPT-6 Sol", "GPT-6 Luna", "GPT-5.6 Luna",
     "GPT-5.5", "GPT-5.4", "GPT-5.4 mini", "GPT-5.3 Codex", "GPT-5.2 Codex",
     "Claude Opus 5", "Claude Opus 4.8", "Claude Opus 4.7", "Claude Opus 4.6",
     "Claude Sonnet 4.6", "Claude Sonnet 4.5", "Claude Haiku 4.5",
@@ -69,6 +70,7 @@ enum ModelPicker {
     for model in models {
       let name = normalise(model)
       result[name] = model
+      if name.hasPrefix("gpt ") { result[String(name.dropFirst(4))] = model }
       if name.hasPrefix("claude ") { result[String(name.dropFirst(7))] = model }
     }
     return result
@@ -87,7 +89,8 @@ enum ModelPicker {
       break
     }
     for suffix in [
-      " extra high", " xhigh", " high", " medium", " low", " minimal", " max", " thinking",
+      " persistent", " ultra", " extra high", " xhigh", " high", " medium", " low", " minimal",
+      " max", " thinking",
     ] where name.hasSuffix(suffix) {
       name.removeLast(suffix.count)
       break

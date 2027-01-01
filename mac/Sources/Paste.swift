@@ -61,6 +61,7 @@ struct Focus<Element: Equatable>: Equatable {
   let pid: pid_t
   let window: Element?
   let field: Element?
+  var model: String?
 
   func matches(_ other: Self) -> Bool {
     (window != nil || field != nil) && self == other
@@ -71,37 +72,59 @@ final class Destination {
   let pid: pid_t
   private var start: Focus<AXUIElement>?
 
-  private static func focus(_ pid: pid_t) -> Focus<AXUIElement> {
-    let app = AXUIElementCreateApplication(pid)
-    AXUIElementSetMessagingTimeout(app, 0.12)
-    func element(_ attribute: String) -> AXUIElement? {
-      var object: CFTypeRef?
-      guard AXUIElementCopyAttributeValue(app, attribute as CFString, &object) == .success,
-        let value = object, CFGetTypeID(value) == AXUIElementGetTypeID()
-      else { return nil }
-      return (value as! AXUIElement)
-    }
-    return Focus(
-      pid: pid, window: element(kAXFocusedWindowAttribute),
-      field: element(kAXFocusedUIElementAttribute))
-  }
+  let bundle: String?
+  private let inspectModel: Bool
 
-  init?() {
-    guard let app = NSWorkspace.shared.frontmostApplication,
-      app.processIdentifier != ProcessInfo.processInfo.processIdentifier
-    else { return nil }
+  init?(app: NSRunningApplication?, inspectModel: Bool) {
+    guard let app, app.processIdentifier != ProcessInfo.processInfo.processIdentifier else {
+      return nil
+    }
     pid = app.processIdentifier
-    // An unresponsive target must not delay key-up. Only request opaque focus identities.
-    DispatchQueue.global(qos: .userInitiated).async { [weak self, pid] in
-      let focus = Self.focus(pid)
-      DispatchQueue.main.async { [weak self] in self?.start = focus }
+    bundle = app.bundleIdentifier
+    self.inspectModel = inspectModel && bundle.flatMap(Client.init) != nil
+  }
+
+  // Keep AX calls off the event loop, including the final check before ⌘V.
+  private func inspect(_ done: @escaping (Focus<AXUIElement>?) -> Void) {
+    DispatchQueue.global(qos: .userInitiated).async { [pid, inspectModel] in
+      let app = AXUIElementCreateApplication(pid)
+      AXUIElementSetMessagingTimeout(app, 0.06)
+      func element(_ attribute: String) -> AXUIElement? {
+        var object: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(app, attribute as CFString, &object) == .success,
+          let value = object, CFGetTypeID(value) == AXUIElementGetTypeID()
+        else { return nil }
+        return (value as! AXUIElement)
+      }
+      func focus() -> Focus<AXUIElement> {
+        Focus(
+          pid: pid, window: element(kAXFocusedWindowAttribute),
+          field: element(kAXFocusedUIElementAttribute))
+      }
+      var current: Focus<AXUIElement>? = focus()
+      if inspectModel, let field = current?.field {
+        let model = ModelPicker.selected(near: field)
+        // The user might have changed fields during the lookup.
+        current = current == focus() ? current : nil
+        current?.model = model
+      }
+      let snapshot = current
+      DispatchQueue.main.async {
+        done(NSWorkspace.shared.frontmostApplication?.processIdentifier == pid ? snapshot : nil)
+      }
     }
   }
 
-  func isCurrent() -> Bool {
-    guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
-      let start, start.matches(Self.focus(pid))
-    else { return false }
-    return NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
+  func capture(_ done: @escaping (String?) -> Void) {
+    inspect { [self] snapshot in
+      start = snapshot
+      done(snapshot?.model)
+    }
+  }
+
+  func check(_ done: @escaping (Bool) -> Void) {
+    guard let start, NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
+    else { return done(false) }
+    inspect { current in done(current.map(start.matches) == true) }
   }
 }

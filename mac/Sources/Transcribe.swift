@@ -62,6 +62,11 @@ struct LiveSession {
   private var silence = 0
   private var expected = 0
   private var parts: [String] = []
+  private var interim = ""
+  var preview: String? {
+    let text = (parts + [interim]).filter { !$0.isEmpty }.joined(separator: " ")
+    return text.isEmpty ? nil : text
+  }
   private(set) var result: Result<String, TranscriptFailure>?
 
   mutating func add(_ pcm: Data) -> [String] {
@@ -89,7 +94,10 @@ struct LiveSession {
     } else if type == "session_started" {
       ready = true
       return flush()
+    } else if type == "partial_transcript" {
+      interim = (body["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     } else if type == "committed_transcript" {
+      interim = ""
       let text = (body["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
       parts.append(text)
       if closed && parts.count >= expected {
@@ -145,14 +153,17 @@ struct LiveSession {
 }
 
 // Streams while the shortcut is held. If that fails, sends the finished clip once instead.
-final class Transcriber {
+final class Transcriber: SpeechStream {
   static let live = "scribe_v3_live"
   static let batch = "scribe_v3"
   static let endpoint = URL(string: "wss://api.elevenlabs.io/v1/speech-to-text/realtime")!
   private let queue = DispatchQueue(
     label: "co.za.techlocal.voicedrop.transcribe", qos: .userInitiated)
   private let http = URLSession(configuration: .ephemeral)
-  private let socket: URLSessionWebSocketTask
+  private var socket: URLSessionWebSocketTask?
+  private let lock = NSLock()
+  private var preview: String?
+  var partial: String? { lock.withLock { preview } }
   private let key: String
   private let terms: [String]
   private var session = LiveSession()
@@ -160,14 +171,20 @@ final class Transcriber {
   private var done: ((Result<Transcript, TranscriptFailure>) -> Void)?
   private var fallback = false
 
-  init(key: String, terms: [String], endpoint: URL = Transcriber.endpoint) {
+  init(key: String, terms: [String]) {
     self.key = key
     self.terms = terms
-    var request = URLRequest(url: Self.address(endpoint, terms: terms))
-    request.setValue(key, forHTTPHeaderField: "xi-api-key")
-    socket = http.webSocketTask(with: request)
-    socket.resume()
-    listen()
+  }
+
+  func start() {
+    queue.async { [self] in
+      guard socket == nil, session.result == nil else { return }
+      var request = URLRequest(url: Self.address(Self.endpoint, terms: terms))
+      request.setValue(key, forHTTPHeaderField: "xi-api-key")
+      socket = http.webSocketTask(with: request)
+      socket?.resume()
+      listen()
+    }
   }
 
   static func address(_ endpoint: URL, terms: [String]) -> URL {
@@ -189,16 +206,20 @@ final class Transcriber {
 
   // Calls back once on the main thread.
   func finish(
-    clip: URL, wait: TimeInterval = 2.5,
+    clip: URL,
     done: @escaping (Result<Transcript, TranscriptFailure>) -> Void
   ) {
     queue.async { [self] in
       self.clip = clip
       self.done = done
+      guard socket != nil else {
+        fallback = true
+        return upload(clip)
+      }
       send(session.finish())
       settle()
     }
-    queue.asyncAfter(deadline: .now() + wait) { [weak self] in
+    queue.asyncAfter(deadline: .now() + 2.5) { [weak self] in
       self?.session.fail(.unavailable)
       self?.settle()
     }
@@ -214,7 +235,7 @@ final class Transcriber {
 
   private func send(_ messages: [String]) {
     for message in messages {
-      socket.send(.string(message)) { [weak self] error in
+      socket?.send(.string(message)) { [weak self] error in
         if error != nil { self?.drop() }
       }
     }
@@ -228,14 +249,18 @@ final class Transcriber {
   }
 
   private func listen() {
-    socket.receive { [weak self] result in
+    socket?.receive { [weak self] result in
       guard case .success(let message) = result else {
         self?.drop()
         return
       }
       self?.queue.async { [weak self] in
         guard let self else { return }
-        if case .string(let text) = message { self.send(self.session.receive(text)) }
+        if case .string(let text) = message {
+          self.send(self.session.receive(text))
+          let preview = self.session.preview
+          self.lock.withLock { self.preview = preview }
+        }
         self.settle()
         if self.session.result == nil { self.listen() }
       }

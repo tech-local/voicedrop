@@ -51,7 +51,8 @@ precondition(change != nil && board.changeCount == change)
 let fileURL = board.string(forType: .fileURL)
 precondition(fileURL == a.absoluteString)
 precondition(board.pasteboardItems?.count == 1)
-precondition(board.types?.contains(NSPasteboard.PasteboardType("org.nspasteboard.TransientType")) == false)
+precondition(
+  board.types?.contains(NSPasteboard.PasteboardType("org.nspasteboard.TransientType")) == false)
 precondition(board.string(forType: .string) == nil)
 _ = Paste.copy(b, board: board)
 precondition(board.changeCount != change)
@@ -111,7 +112,7 @@ let accessible = ShortcutChoice.pick(preferred, voiceOver: true) {
 }
 precondition(accessible == nil && attempted == [.controlShiftSpace, .controlShiftM])
 for choice in ShortcutChoice.allCases {
-  let escapes = choice == .fn ? 2 : 4
+  let escapes = choice == .fn ? 3 : 4
   precondition(
     choice.escapeModifiers.count == escapes && Set(choice.escapeModifiers).count == escapes)
   precondition(choice.escapeModifiers.contains(0))
@@ -229,13 +230,20 @@ precondition(!focused.matches(Focus(pid: 11, window: 1, field: 2)))
 precondition(!focused.matches(Focus(pid: 10, window: 3, field: 2)))
 precondition(!focused.matches(Focus(pid: 10, window: 1, field: 9)))
 precondition(!focused.matches(Focus(pid: 10, window: 1, field: nil)))
+precondition(!focused.matches(Focus(pid: 10, window: 1, field: 2, model: "GPT-6.3 Astra")))
 let unknown = Focus<Int>(pid: 10, window: nil, field: nil)
 precondition(!unknown.matches(unknown))
 print("PASS · automatic stop racing key release, stale paste, changed or unavailable focus")
 
+checkFn()
 checkModes()
+checkPicker()
+checkTake()
 try checkTranscription(in: temp, board: board)
-if CommandLine.arguments.contains("--ui") { checkSetup() }
+if CommandLine.arguments.contains("--ui") {
+  checkSetup()
+  checkBadge()
+}
 
 var gate = ShortcutLatch()
 precondition(gate.update(true) && !gate.update(true))

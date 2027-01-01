@@ -19,6 +19,12 @@ func checkModes() {
   let opencode = target("ai.opencode.desktop", "GPT-6.3 Astra")
   let sol = target(codex, "GPT-6.2 Sol High")
   precondition(astra == low && astra.model == "GPT-6.3 Astra")
+  for level in ["Low", "Medium", "High", "Extra High", "Ultra", "Persistent"] {
+    precondition(target(codex, "6.3 Astra " + level) == astra)
+  }
+  for label in ["gpt-6.1-terra", "gpt-6.1-sol", "gpt-6-luna", "gpt-5.6-luna"] {
+    precondition(target(codex, label).key != nil && target(codex, label).automatic == .text)
+  }
   precondition(sol.model == "GPT-6.2 Sol" && sol.automatic == .text)
   precondition(astra.automatic == .voice && chat.automatic == .voice)
   precondition(opencode.automatic == .text && t3.automatic == .text)
@@ -52,5 +58,104 @@ func checkModes() {
   precondition(rules.preferred(t3) == .text && rules.preferred(mail) == .text)
   print(
     "PASS · client and exact model defaults, thinking levels, isolated overrides, unknowns, legacy choices and Auto"
+  )
+}
+
+// A focused composer with a separate transcript tree. Only picker metadata can
+// be requested. Reading the editor, a chat row or a window title fails the test.
+func checkPicker() {
+  var roles = [
+    0: "AXTextArea", 1: "AXGroup", 2: "AXPopUpButton", 3: "AXButton",
+    4: "AXStaticText", 5: "AXToolbar", 6: "AXPopUpButton", 7: "AXGroup",
+  ]
+  var reads: [Int] = []
+  var children = [1: [0, 2, 3, 4], 5: [6], 7: [1, 5]]
+  let picker = PickerReader<Int>(
+    role: { roles[$0] },
+    parent: { [0: 1, 1: 7][$0] },
+    children: { children[$0] ?? [] },
+    isModelButton: { _ in false },
+    labels: {
+      reads.append($0)
+      precondition([2, 6].contains($0))
+      return $0 == 2 ? ["GPT-6.3 Astra   Extra High"] : ["GPT-6.2 Sol"]
+    })
+  precondition(picker.model(near: 0) == "GPT-6.3 Astra" && reads == [2])
+  children[1] = [0, 2, 6]
+  precondition(picker.model(near: 0) == nil)
+  children[1] = [0, 3, 4]
+  precondition(picker.model(near: 0) == "GPT-6.2 Sol")
+  reads.removeAll()
+  roles[1] = "AXWindow"
+  precondition(picker.model(near: 0) == nil && reads.isEmpty)
+  roles[1] = "AXGroup"
+  roles[0] = "AXWebArea"
+  precondition(picker.model(near: 0) == nil && reads.isEmpty)
+  print("PASS · bounded picker lookup, no draft reads, conflicting controls and non-editor focus")
+}
+
+private final class FakeSpeech: SpeechStream {
+  var started = false
+  var cancelled = false
+  var partial: String?
+  var data = Data()
+  func start() {
+    precondition(!started && !cancelled)
+    started = true
+  }
+  func cancel() { cancelled = true }
+  func add(_ pcm: Data) { data.append(pcm) }
+  func finish(clip: URL, done: @escaping (Result<Transcript, TranscriptFailure>) -> Void) {
+    preconditionFailure("No live transcription in tests")
+  }
+}
+
+func checkTake() {
+  let suite = "VoiceDrop.tests." + UUID().uuidString
+  let store = UserDefaults(suiteName: suite)!
+  defer { store.removePersistentDomain(forName: suite) }
+  let rules = ModeRules(store: store)
+  let codex = "com.openai.codex"
+  var streams: [FakeSpeech] = []
+  func make() -> SpeechStream {
+    let stream = FakeSpeech()
+    streams.append(stream)
+    return stream
+  }
+  let local = Take(bundle: codex, rules: rules, makeSpeech: nil)
+  local.resolve("GPT-6.2 Sol")
+  local.cycle()
+  precondition(!local.canTranscribe && local.mode == .voice && local.delivery() == nil)
+  precondition(rules.override(local.context) == nil)
+  let native = Take(bundle: codex, rules: rules, makeSpeech: make)
+  native.resolve("GPT-6.3 Astra")
+  precondition(native.mode == .voice && native.delivery() == nil)
+  precondition(streams.count == 1 && streams[0].cancelled && !streams[0].started)
+  native.cycle()
+  let late = native.delivery() as! FakeSpeech
+  precondition(native.mode == .both && !late.started && late !== streams[0])
+  let next = Take(bundle: codex, rules: rules, makeSpeech: make)
+  next.resolve("GPT-6.3 Astra")
+  let live = streams.last!
+  precondition(next.mode == .both && live.started)
+  next.cycle()
+  precondition(next.mode == .text && next.delivery() === live)
+  live.partial = "A synthetic phrase"
+  next.cycle()
+  precondition(live.cancelled && next.mode == .voice && next.delivery() == nil)
+  precondition(next.partial == live.partial)
+  next.cycle()
+  precondition(next.delivery() !== live && !streams.last!.started)
+  let early = Take(bundle: codex, rules: rules, makeSpeech: make)
+  early.cycle()
+  early.resolve("GPT-6.3 Astra")
+  precondition(early.mode == .voice && early.delivery() == nil)
+  let unrelated = Take(bundle: "other", rules: rules, makeSpeech: make)
+  unrelated.resolve(nil)
+  precondition(unrelated.mode == .text && streams.last!.started)
+  unrelated.disableTranscription()
+  precondition(unrelated.mode == .voice && streams.last!.cancelled && unrelated.delivery() == nil)
+  print(
+    "PASS · local voice, late full-clip text, stream reuse and cancellation, opt-out and early choice"
   )
 }
