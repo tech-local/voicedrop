@@ -4,6 +4,8 @@ Use a Mac with Xcode and its Command Line Tools. VoiceDrop is a native Swift and
 
 From the repository root, run `mac/test.sh --ui` and then `mac/build.sh`. The build writes `mac/build/VoiceDrop.app`. Open it with `open mac/build/VoiceDrop.app`. A full build targets macOS 14 and includes Apple silicon and Intel. Tests run on the current architecture.
 
+Build with Xcode 26 or later to include local speech and language model support. The app uses these features only on compatible Macs with the resources already installed.
+
 The test harness uses a simulated microphone, a private pasteboard and disposable directories. It does not register a shortcut, change system permissions, use the network or record the room. The UI checks construct windows offscreen. For a manual end-to-end check, compile the offline receiver with `xcrun swiftc mac/Tests/Receiver.swift -o mac/build/Receiver` and run it. Hold the shortcut while the receiver is active. Verify the duration and file name. Press R to reset or Esc while idle to quit.
 
 ## Local signing
