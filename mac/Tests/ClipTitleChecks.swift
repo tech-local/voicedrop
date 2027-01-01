@@ -65,6 +65,31 @@ func checkClipTitles(in temp: URL) throws {
   precondition((long?.utf8.count ?? 0) <= 112)
   precondition(ClipTitle.clean("Crème brûlée ideas") == "Crème brûlée ideas")
   precondition(ClipTitle.clean("GPT-6.3 Astra support") == "GPT-6.3 Astra support")
+  let english = Locale(identifier: "en_ZA")
+  let japanese = Locale(identifier: "ja_JP")
+  let foreign = "音声メモ テスト"
+  let local = "We should improve clipboard history search"
+  precondition(ClipTitle.languageName(english) == "English")
+  precondition(ClipTitle.generated(foreign, locale: english) == nil)
+  precondition(ClipTitle.generated("Faster Clipboard History Search", locale: english) != nil)
+  precondition(ClipTitle.generated("Café Menu Changes", locale: english) != nil)
+  precondition(ClipTitle.generated("NONE", locale: english) == nil)
+  precondition(
+    ClipTitle.topic(generated: foreign, transcript: local, heard: "", locale: english)
+      == ClipTitle.extract(local))
+  precondition(
+    ClipTitle.topic(generated: nil, transcript: foreign, heard: local, locale: english)
+      == ClipTitle.extract(local))
+  precondition(
+    ClipTitle.topic(generated: nil, transcript: foreign, heard: "", locale: english) == nil)
+  precondition(
+    ClipTitle.topic(generated: nil, transcript: foreign, heard: "", locale: japanese) == foreign)
+  precondition(
+    ClipTitle.topic(
+      generated: "Team Standup", transcript: "my password", heard: local, locale: english) == nil)
+  print(
+    "PASS · localised filename, mismatched generation and transcript rejected, private and date fallback"
+  )
   print(
     "PASS · private topic names, stable pasteboard URLs, matching sidecars, date sorting, collisions and 30-day retention"
   )

@@ -1,4 +1,5 @@
 import Foundation
+import NaturalLanguage
 
 // Put the useful part first for clipboard managers. The unchanged VoiceDrop suffix
 // keeps old recordings sortable and prevents two similar notes colliding.
@@ -82,6 +83,46 @@ enum ClipTitle {
     }
     guard result.contains(where: \.isLetter) else { return nil }
     return result.prefix(1).uppercased() + result.dropFirst()
+  }
+
+  static func languageName(_ locale: Locale) -> String {
+    let code = locale.language.languageCode?.identifier ?? "en"
+    return Locale(identifier: "en").localizedString(forLanguageCode: code) ?? code
+  }
+
+  // Short titles, names and acronyms are poor language samples. A script
+  // mismatch is reliable even when there's too little text to classify.
+  private static func fits(_ name: String, _ locale: Locale) -> Bool {
+    locale.language.script?.identifier != "Latn"
+      || name.range(of: #"[\p{L}&&[^\p{Latin}]]"#, options: .regularExpression) == nil
+  }
+
+  // Run statistical language detection only on the background generation task.
+  static func generated(_ response: String, locale: Locale) -> String? {
+    guard let name = clean(response), (2...7).contains(name.split(separator: " ").count),
+      fits(name, locale)
+    else { return nil }
+    let detector = NLLanguageRecognizer()
+    detector.processString(name)
+    if let best = detector.languageHypotheses(withMaximum: 1).first, best.value > 0.85,
+      let expected = locale.language.languageCode,
+      Locale(identifier: best.key.rawValue).language.languageCode != expected
+    {
+      return nil
+    }
+    return name
+  }
+
+  static func topic(
+    generated: String?, transcript: String?, heard: String = "", locale: Locale = .current
+  ) -> String? {
+    guard suitable(heard), transcript.map({ suitable(String($0.prefix(1500))) }) ?? true else {
+      return nil
+    }
+    if let generated, fits(generated, locale) { return generated }
+    if let phrase = transcript.flatMap(extract), fits(phrase, locale) { return phrase }
+    if !heard.isEmpty, let phrase = extract(heard), fits(phrase, locale) { return phrase }
+    return nil
   }
 
   // Fast extractive fallback for short notes, older systems and offline model failures.

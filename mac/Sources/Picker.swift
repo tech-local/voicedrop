@@ -17,15 +17,17 @@ struct PickerReader<Node: Equatable> {
     for _ in 0..<2 {
       guard let strip = parent(editor), role(strip) == kAXGroupRole else { return nil }
       let items = children(strip)
-      guard items.contains(editor) else { return nil }
+      guard let fieldIndex = items.firstIndex(of: editor) else { return nil }
       let kinds = items.map(role)
       // The desktop OpenAI composer exposes no AXIdentifier on its model
       // popup. The preceding provider image distinguishes it from the
       // permissions menu. Never inspect that other popup or guess by title.
       let openAI = client == .codex || client == .chatGPT
+      // A row of attachments may precede the editor. Ignore only groups
+      // before it, without inspecting their contents or widening the lookup.
       let composer =
-        openAI && editor == field && items.first == field
-        && kinds.starts(with: [
+        openAI && editor == field && kinds.prefix(fieldIndex).allSatisfy { $0 == kAXGroupRole }
+        && kinds.dropFirst(fieldIndex).starts(with: [
           kAXTextAreaRole, kAXButtonRole, kAXPopUpButtonRole,
           kAXImageRole, kAXPopUpButtonRole, kAXButtonRole,
         ])
@@ -45,7 +47,7 @@ struct PickerReader<Node: Equatable> {
         if kinds[i] == kAXToolbarRole {
           for control in children(item) { check(control, role(control)) }
         } else {
-          check(item, kinds[i], known: (composer && i == 4) || (t3 && i == 2))
+          check(item, kinds[i], known: (composer && i == fieldIndex + 4) || (t3 && i == 2))
         }
       }
       if !matches.isEmpty { return matches.count == 1 ? matches.first : nil }
