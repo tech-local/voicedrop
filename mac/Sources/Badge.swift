@@ -31,10 +31,19 @@ private final class BadgePanel: NSPanel {
 
 private final class ModeButton: NSView {
   var onCycle: () -> Void = {}
+  var onHover: (Bool) -> Void = { _ in }
   var fn = false
   var transcribing = false
   private(set) var mode = PasteMode.voice
   private var explain = false
+
+  override func mouseEntered(with event: NSEvent) {
+    if !isHidden { onHover(true) }
+  }
+
+  override func mouseExited(with event: NSEvent) {
+    if !isHidden { onHover(false) }
+  }
 
   // Act on the press without a tracking loop that could delay the recording shortcut's release.
   override var needsPanelToBecomeKey: Bool { false }
@@ -93,17 +102,14 @@ private final class ModeButton: NSView {
       glyph = "text.alignleft"
       color = NSColor(srgbRed: 0.45, green: 0.8, blue: 1, alpha: 1)
     }
-    let pill = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 22, yRadius: 22)
-    color.withAlphaComponent(0.12).setFill()
-    pill.fill()
-    color.withAlphaComponent(0.32).setStroke()
-    pill.stroke()
-    symbol(glyph, size: 15, color: color, at: NSPoint(x: 22, y: bounds.midY))
-    symbol(
-      transcribing ? "arrow.triangle.2.circlepath" : "lock.fill", size: 12, color: color,
-      at: NSPoint(x: bounds.maxX - 21, y: bounds.midY))
+    let expanded = bounds.width > bounds.height
+    let background = bounds.insetBy(dx: 4, dy: 4)
+    color.withAlphaComponent(expanded ? 0.12 : 0.15).setFill()
+    NSBezierPath(roundedRect: background, xRadius: 18, yRadius: 18).fill()
+    symbol(glyph, size: 16, color: color, at: NSPoint(x: 22, y: bounds.midY))
+    guard expanded else { return }
     (mode.title as NSString).draw(
-      at: NSPoint(x: 41, y: 21),
+      at: NSPoint(x: 42, y: 21),
       withAttributes: [
         .font: NSFont.systemFont(ofSize: 14, weight: .semibold), .foregroundColor: NSColor.white,
       ])
@@ -112,7 +118,7 @@ private final class ModeButton: NSView {
       ? (fn ? "⌃ Control or click" : "Click to switch")
       : (explain ? "Enable in Setup" : "Transcription off")
     (hint as NSString).draw(
-      at: NSPoint(x: 41, y: 6),
+      at: NSPoint(x: 42, y: 7),
       withAttributes: [
         .font: NSFont.systemFont(ofSize: 11, weight: .medium),
         .foregroundColor: NSColor.white.withAlphaComponent(0.78),
@@ -228,7 +234,7 @@ final class Badge {
     contentRect: NSRect(x: 0, y: 0, width: 244, height: 54),
     styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
   private let view = BadgeView()
-  private let button = ModeButton(frame: NSRect(x: 235, y: 5, width: 166, height: 44))
+  private let button = ModeButton(frame: NSRect(x: 235, y: 5, width: 44, height: 44))
   private let present: (NSPanel) -> Void
   var onCycle: () -> Void {
     get { button.onCycle }
@@ -242,6 +248,11 @@ final class Badge {
     button.wantsLayer = true
     button.setAccessibilityElement(true)
     button.setAccessibilityRole(.button)
+    button.addTrackingArea(
+      NSTrackingArea(
+        rect: .zero, options: [.activeAlways, .mouseEnteredAndExited, .inVisibleRect],
+        owner: button, userInfo: nil))
+    button.onHover = { [weak self] expanded in self?.showDetails(expanded) }
     view.addSubview(button)
     panel.contentView = view
     panel.isOpaque = false
@@ -257,6 +268,18 @@ final class Badge {
       .canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle,
     ]
     panel.animationBehavior = .none
+  }
+  // Extend only the right edge. The meter, clock and icon stay under the same
+  // screen coordinates and the panel never needs to become key.
+  private func showDetails(_ expanded: Bool) {
+    let width: CGFloat = expanded ? 156 : button.frame.height
+    guard width != button.frame.width else { return }
+    button.setFrameSize(NSSize(width: width, height: button.frame.height))
+    var frame = panel.frame
+    frame.size.width = button.frame.maxX + 5
+    button.needsDisplay = true
+    view.needsDisplay = true
+    panel.setFrame(frame, display: true)
   }
   private func show(width: CGFloat) {
     pending?.cancel()
@@ -316,6 +339,7 @@ final class Badge {
     panel.ignoresMouseEvents = true
     button.isHidden = true
     panel.orderOut(nil)
+    showDetails(false)
   }
   func update(_ seconds: Double, _ db: Float, _ peak: Float) {
     guard !button.isHidden else { return }
