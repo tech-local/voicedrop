@@ -19,7 +19,7 @@ enum ShortcutChoice: String, CaseIterable {
   var escapeModifiers: [UInt32] {
     // A plain Esc hotkey doesn't fire while Fn is down, and Esc would reach the app in front.
     self == .fn
-      ? [UInt32(kEventKeyModifierFnMask), 0]
+      ? [UInt32(kEventKeyModifierFnMask | controlKey), UInt32(kEventKeyModifierFnMask), 0]
       : [carbonModifiers, UInt32(controlKey), UInt32(usesOption ? optionKey : shiftKey), 0]
   }
 
@@ -58,6 +58,11 @@ final class Shortcut {
   private(set) var active: ShortcutChoice?
   var pressed: (Bool) -> Void = { _ in }
   var cancel: () -> Void = {}
+  var cycle: () -> Void = {}
+  var cyclingEnabled: Bool {
+    get { fn?.cyclingEnabled ?? false }
+    set { fn?.cyclingEnabled = newValue }
+  }
   // Esc while Fn is held. The Esc hotkey can report the same press.
   var escaped: () -> Void = {}
 
@@ -143,6 +148,7 @@ final class Shortcut {
         case .press: self?.pressed(true)
         case .release: self?.pressed(false)
         case .escape: self?.escaped()
+        case .cycle: self?.cycle()
         }
       }
       guard let next else { return false }

@@ -1,4 +1,5 @@
 import AppKit
+import QuartzCore
 
 func clockText(_ t: Double) -> String {
   guard t >= 0, t < Double(Int.max) else { return "0:00" }
@@ -8,6 +9,116 @@ func clockText(_ t: Double) -> String {
 
 private let coral = NSColor(srgbRed: 1, green: 0.34, blue: 0.36, alpha: 1)
 private let mint = NSColor(srgbRed: 0.38, green: 0.88, blue: 0.74, alpha: 1)
+
+private func symbol(_ name: String, size: CGFloat, color: NSColor, at centre: NSPoint) {
+  let config = NSImage.SymbolConfiguration(pointSize: size, weight: .semibold)
+    .applying(.init(paletteColors: [color]))
+  guard
+    let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+      .withSymbolConfiguration(config)
+  else { return }
+  image.draw(
+    at: NSPoint(
+      x: round(centre.x - image.size.width / 2), y: round(centre.y - image.size.height / 2)),
+    from: .zero, operation: .sourceOver, fraction: 1)
+}
+
+// A click must leave keyboard focus in the app receiving the recording.
+private final class BadgePanel: NSPanel {
+  override var canBecomeKey: Bool { false }
+  override var canBecomeMain: Bool { false }
+}
+
+private final class ModeButton: NSView {
+  var onCycle: () -> Void = {}
+  var fn = false
+  var transcribing = false
+  private(set) var mode = PasteMode.voice
+  private var explain = false
+
+  // Act on the press without a tracking loop that could delay the recording shortcut's release.
+  override var needsPanelToBecomeKey: Bool { false }
+  override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+  override func mouseDown(with event: NSEvent) { _ = accessibilityPerformPress() }
+  override func rightMouseDown(with event: NSEvent) {
+    // The other recording shortcuts already include Control.
+    if event.modifierFlags.contains(.control) { _ = accessibilityPerformPress() }
+  }
+  override func accessibilityPerformPress() -> Bool {
+    guard !isHidden else { return false }
+    onCycle()
+    return true
+  }
+  override func resetCursorRects() {
+    addCursorRect(bounds, cursor: .pointingHand)
+  }
+
+  var helpText: String {
+    guard transcribing else { return "Transcription is off. Turn it on in Set Up VoiceDrop." }
+    return (fn ? "Press Control or click" : "Click") + " to switch to " + mode.next.title + "."
+  }
+
+  func show(_ selected: PasteMode, animated: Bool, explain: Bool = false) {
+    mode = transcribing ? selected : .voice
+    self.explain = explain
+    setAccessibilityLabel("Paste mode, " + mode.title)
+    setAccessibilityHelp(helpText)
+    layer?.removeAnimation(forKey: "mode")
+    layer?.removeAnimation(forKey: kCATransition)
+    if animated && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+      let tint = CATransition()
+      tint.type = .fade
+      tint.duration = 0.12
+      layer?.add(tint, forKey: kCATransition)
+      let settle = CAKeyframeAnimation(keyPath: "transform.scale")
+      settle.values = [0.96, 1.014, 1.0]
+      settle.timingFunctions = [.init(name: .easeOut), .init(name: .easeInEaseOut)]
+      settle.duration = 0.26
+      layer?.add(settle, forKey: "mode")
+    }
+    needsDisplay = true
+  }
+
+  override func draw(_ dirtyRect: NSRect) {
+    let glyph: String
+    let color: NSColor
+    switch mode {
+    case .voice:
+      glyph = "waveform"
+      color = explain ? .systemOrange : mint
+    case .both:
+      glyph = "waveform.badge.plus"
+      color = NSColor(srgbRed: 0.79, green: 0.68, blue: 1, alpha: 1)
+    case .text:
+      glyph = "text.alignleft"
+      color = NSColor(srgbRed: 0.45, green: 0.8, blue: 1, alpha: 1)
+    }
+    let pill = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 22, yRadius: 22)
+    color.withAlphaComponent(0.12).setFill()
+    pill.fill()
+    color.withAlphaComponent(0.32).setStroke()
+    pill.stroke()
+    symbol(glyph, size: 15, color: color, at: NSPoint(x: 22, y: bounds.midY))
+    symbol(
+      transcribing ? "arrow.triangle.2.circlepath" : "lock.fill", size: 12, color: color,
+      at: NSPoint(x: bounds.maxX - 21, y: bounds.midY))
+    (mode.title as NSString).draw(
+      at: NSPoint(x: 41, y: 21),
+      withAttributes: [
+        .font: NSFont.systemFont(ofSize: 14, weight: .semibold), .foregroundColor: NSColor.white,
+      ])
+    let hint =
+      transcribing
+      ? (fn ? "⌃ Control or click" : "Click to switch")
+      : (explain ? "Enable in Setup" : "Transcription off")
+    (hint as NSString).draw(
+      at: NSPoint(x: 41, y: 6),
+      withAttributes: [
+        .font: NSFont.systemFont(ofSize: 11, weight: .medium),
+        .foregroundColor: NSColor.white.withAlphaComponent(0.78),
+      ])
+  }
+}
 
 struct SignalMeter {
   enum Phase { case starting, live, silent }
@@ -88,16 +199,7 @@ final class BadgeView: NSView {
     tint.withAlphaComponent(0.18).setFill()
     NSBezierPath(ovalIn: bg).fill()
     let font = NSFont.systemFont(ofSize: 14, weight: .medium)
-    let config = NSImage.SymbolConfiguration(pointSize: 16, weight: .semibold)
-      .applying(.init(paletteColors: [tint]))
-    if let icon = NSImage(systemSymbolName: glyph, accessibilityDescription: nil)?
-      .withSymbolConfiguration(config)
-    {
-      icon.draw(
-        at: NSPoint(
-          x: round(bg.midX - icon.size.width / 2), y: round(bg.midY - icon.size.height / 2)),
-        from: .zero, operation: .sourceOver, fraction: 1)
-    }
+    symbol(glyph, size: 16, color: tint, at: NSPoint(x: bg.midX, y: bg.midY))
     func label(_ str: String, x: CGFloat, font: NSFont) {
       let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.white]
       let size = (str as NSString).size(withAttributes: attrs)
@@ -120,18 +222,32 @@ final class BadgeView: NSView {
     }
   }
 }
+
 final class Badge {
-  private let panel = NSPanel(
+  private let panel = BadgePanel(
     contentRect: NSRect(x: 0, y: 0, width: 244, height: 54),
     styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
   private let view = BadgeView()
+  private let button = ModeButton(frame: NSRect(x: 235, y: 5, width: 166, height: 44))
+  private let present: (NSPanel) -> Void
+  var onCycle: () -> Void {
+    get { button.onCycle }
+    set { button.onCycle = newValue }
+  }
   // One scheduled change at a time, either the slow microphone notice or hiding the badge.
   private var pending: DispatchWorkItem?
-  init() {
+  init(present: @escaping (NSPanel) -> Void = { $0.orderFrontRegardless() }) {
+    self.present = present
+    button.isHidden = true
+    button.wantsLayer = true
+    button.setAccessibilityElement(true)
+    button.setAccessibilityRole(.button)
+    view.addSubview(button)
     panel.contentView = view
     panel.isOpaque = false
     panel.backgroundColor = .clear
     panel.isFloatingPanel = true
+    panel.becomesKeyOnlyIfNeeded = true
     panel.hidesOnDeactivate = false
     panel.hasShadow = true
     panel.level = .statusBar
@@ -142,7 +258,7 @@ final class Badge {
     ]
     panel.animationBehavior = .none
   }
-  private func show(width: CGFloat = 244) {
+  private func show(width: CGFloat) {
     pending?.cancel()
     pending = nil
     let screen = NSScreen.main ?? NSScreen.screens.first
@@ -151,11 +267,11 @@ final class Badge {
       NSRect(x: round(rect.midX - width / 2), y: rect.minY + 68, width: width, height: 54),
       display: true)
     view.needsDisplay = true
-    panel.orderFrontRegardless()
+    present(panel)
   }
   private func announce(_ message: String) {
     view.setAccessibilityLabel(message)
-    guard NSWorkspace.shared.isVoiceOverEnabled else { return }
+    guard panel.isVisible, NSWorkspace.shared.isVoiceOverEnabled else { return }
     NSAccessibility.post(
       element: panel, notification: .announcementRequested,
       userInfo: [
@@ -168,23 +284,53 @@ final class Badge {
     DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: task)
   }
   // Most mics open too quickly to read about it. Explain only a slow one, such as Bluetooth.
-  func warm() {
+  func warm(mode: PasteMode, fn: Bool, transcribing: Bool) {
     view.begin()
-    show()
+    view.setAccessibilityLabel("Starting microphone")
+    button.fn = fn
+    button.transcribing = transcribing
+    button.show(mode, animated: false)
+    button.isHidden = false
+    panel.ignoresMouseEvents = false
+    show(width: button.frame.maxX + 5)
     later(0.6) { [weak self] in
       self?.view.waiting()
       self?.announce("Starting microphone")
     }
   }
+  func setMode(_ mode: PasteMode, animated: Bool = true) {
+    guard !button.isHidden else { return }
+    button.show(mode, animated: animated)
+    announce(button.mode.title)
+  }
+  func transcriptionOff() {
+    guard !button.isHidden else { return }
+    button.transcribing = false
+    button.show(.voice, animated: true, explain: true)
+    announce(button.helpText)
+  }
+  func endRecording() {
+    guard !button.isHidden else { return }
+    pending?.cancel()
+    pending = nil
+    panel.ignoresMouseEvents = true
+    button.isHidden = true
+    panel.orderOut(nil)
+  }
   func update(_ seconds: Double, _ db: Float, _ peak: Float) {
+    guard !button.isHidden else { return }
     let news = view.sample(seconds, average: db, peak: peak)
     guard view.meter.phase != .starting else { return }
     pending?.cancel()
-    if let news { announce(news) }
+    if let news {
+      announce(
+        view.meter.phase == .live ? news + ", " + button.mode.title + ". " + button.helpText : news)
+    }
   }
   func flash(
     _ text: String, symbol: String = "checkmark", warning: Bool = false, seconds: Double = 1.65
   ) {
+    guard button.isHidden else { return }
     view.tint = warning ? .systemOrange : mint
     view.glyph = symbol
     view.detail = text
