@@ -21,7 +21,7 @@ types = {
     '.png': ('image/png',),
     '.webp': ('image/webp',),
     '.woff2': ('font/woff2', 'application/font-woff2'),
-    '.m4a': ('audio/mp4', 'audio/x-m4a', 'audio/m4a'),
+    '.mp4': ('video/mp4',),
     '.webmanifest': ('application/manifest+json', 'application/json'),
     '.ico': ('image/x-icon', 'image/vnd.microsoft.icon'),
     '.jpg': ('image/jpeg',),
