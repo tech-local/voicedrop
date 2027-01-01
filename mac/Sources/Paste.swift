@@ -34,7 +34,6 @@ enum Paste {
     let items = values.map { value in
       let item = NSPasteboardItem()
       item.setString(value, forType: type)
-      item.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
       return item
     }
     let stamp = board.prepareForNewContents(with: [.currentHostOnly])

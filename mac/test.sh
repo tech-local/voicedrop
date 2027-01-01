@@ -10,5 +10,5 @@ done
 # Leave the app entry point out. No global hotkeys, permission prompts or recording.
 xcrun swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" \
   "${sources[@]}" Tests/CaptureChecks.swift Tests/SetupChecks.swift \
-  Tests/TranscriptionChecks.swift Tests/main.swift -o "$temp/check"
+  Tests/TranscriptionChecks.swift Tests/ModeChecks.swift Tests/main.swift -o "$temp/check"
 TMPDIR="$temp/" "$temp/check" "$@"

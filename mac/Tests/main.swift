@@ -51,6 +51,7 @@ precondition(change != nil && board.changeCount == change)
 let fileURL = board.string(forType: .fileURL)
 precondition(fileURL == a.absoluteString)
 precondition(board.pasteboardItems?.count == 1)
+precondition(board.types?.contains(NSPasteboard.PasteboardType("org.nspasteboard.TransientType")) == false)
 precondition(board.string(forType: .string) == nil)
 _ = Paste.copy(b, board: board)
 precondition(board.changeCount != change)
@@ -232,6 +233,7 @@ let unknown = Focus<Int>(pid: 10, window: nil, field: nil)
 precondition(!unknown.matches(unknown))
 print("PASS · automatic stop racing key release, stale paste, changed or unavailable focus")
 
+checkModes()
 try checkTranscription(in: temp, board: board)
 if CommandLine.arguments.contains("--ui") { checkSetup() }
 
