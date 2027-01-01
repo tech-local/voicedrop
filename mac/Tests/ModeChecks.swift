@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 func checkModes() {
@@ -182,11 +183,31 @@ func checkTake() {
   precondition(next.partial == live.partial)
   next.cycle()
   precondition(next.delivery() !== live && !streams.last!.started)
+  // A tap belongs to the actual starting choice, even during model discovery.
   let early = Take(bundle: codex, rules: rules, makeSpeech: make)
   early.cycle()
   early.resolve("GPT-6.3 Astra")
-  precondition(early.mode == .voice && early.delivery() == nil)
-  precondition(rules.override(early.context) == .voice)
+  precondition(early.mode == .text && streams.last!.started, "Both + one early tap must be Text")
+  precondition(rules.override(early.context) == .text)
+  rules.reset()
+  let rapid = Take(bundle: codex, rules: rules, makeSpeech: make)
+  for _ in 0..<3 { rapid.cycle() }
+  rapid.resolve("GPT-6.3 Astra")
+  precondition(rapid.mode == .voice && !streams.last!.started && rapid.delivery() == nil)
+  let initial = Take(bundle: codex, rules: rules, makeSpeech: make)
+  initial.cycle(keyboard: true)
+  precondition(initial.revealOnResolution && !streams.last!.started)
+  initial.resolve("GPT-6.3 Astra")
+  precondition(initial.mode == .both && streams.last!.started && initial.delivery() != nil)
+  rules.reset()
+  let silent = Take(bundle: codex, rules: rules, makeSpeech: make)
+  silent.cycle(keyboard: true)
+  var finished = false
+  silent.whenResolved(hasClip: false) { finished = true }
+  precondition(!finished && streams.last!.cancelled)
+  silent.resolve("GPT-6.3 Astra")
+  precondition(finished && !streams.last!.started && rules.override(silent.context) == .both)
+  rules.reset()
   let delayed = Take(bundle: codex, rules: rules, makeSpeech: make)
   var deliveries = 0
   delayed.whenResolved {
@@ -204,5 +225,45 @@ func checkTake() {
   precondition(unrelated.mode == .voice && streams.last!.cancelled && unrelated.delivery() == nil)
   print(
     "PASS · local voice, late full-clip text, stream reuse and cancellation, opt-out and early choice"
+  )
+}
+
+func checkNoWords(in directory: URL, board: NSPasteboard) throws {
+  let suite = "VoiceDrop.tests." + UUID().uuidString
+  let store = UserDefaults(suiteName: suite)!
+  defer { store.removePersistentDomain(forName: suite) }
+  let codex = Client.codex.rawValue
+  func recording() -> Take {
+    Take(bundle: codex, rules: ModeRules(store: store), makeSpeech: { FakeSpeech() })
+  }
+  let clip = directory.appendingPathComponent("empty-test.m4a")
+  try Data("synthetic".utf8).write(to: clip)
+  defer { try? FileManager.default.removeItem(at: clip) }
+  let first = recording()
+  first.resolve(ModelPicker.match("GPT-6.3 Astra High"))
+  first.cycle()
+  precondition(first.mode == .both)
+  let empty = Transcriber.read(Data(#"{"text": "  "}"#.utf8), status: 200)
+  let fallback = Handoff.prepare(clip: clip, result: empty, mode: first.mode, board: board)
+  precondition(fallback?.warning == "No words heard" && fallback?.pastes == true)
+  precondition(
+    board.pasteboardItems?.count == 1 && board.string(forType: .fileURL) == clip.absoluteString)
+  for thinking in ["High", "Extra High", "Low"] {
+    let again = recording()
+    again.resolve(ModelPicker.match("GPT-6.3 Astra " + thinking))
+    precondition(again.mode == .both && again.delivery() != nil)
+  }
+  let other = recording()
+  other.resolve("GPT-6.2 Sol")
+  precondition(other.mode == .text)
+  let unseen = recording()
+  unseen.cycle()
+  unseen.resolve(nil)
+  precondition(unseen.mode == .voice && unseen.context.key == nil)
+  let last = recording()
+  last.resolve("GPT-6.3 Astra")
+  precondition(last.mode == .both)
+  print(
+    "PASS · empty transcript delivers audio once and preserves Voice + text across holds and thinking levels"
   )
 }

@@ -64,8 +64,8 @@ private final class Job {
     tray.menu = menu
     NSApp.mainMenu = Self.editMenu()
     key.pressed = { [weak self] in self?.keyChanged($0) }
-    key.cycle = { [weak self] in self?.cycle() }
-    badge.onCycle = key.cycle
+    key.cycle = { [weak self] in self?.cycle(keyboard: true) }
+    badge.onCycle = { [weak self] in self?.cycle(keyboard: false) }
     key.cancel = { [weak self] in self?.cancel() }
     key.escaped = { [weak self] in
       if self?.hold.isRecording == true { self?.cancel() }
@@ -474,7 +474,9 @@ private final class Job {
     jobs = []
     guard waiting, !hold.isRecording else { return }
     key.allowEscape(false)
-    if hold == .idle { badge.flash("Cancelled", symbol: "xmark", seconds: 1) }
+    if hold == .idle {
+      badge.flash("Text cancelled · Audio saved", symbol: "waveform", seconds: 1.8)
+    }
   }
 
   private func remove(_ job: Job) -> Bool {
@@ -513,7 +515,10 @@ private final class Job {
     let take = Take(bundle: app?.bundleIdentifier, rules: rules, makeSpeech: makeSpeech)
     self.take = take
     naming = LocalTitle.begin()
-    badge.warm(mode: take.mode, fn: key.cyclingEnabled, transcribing: take.canTranscribe)
+    let lookup = take.context.client != nil && AXIsProcessTrusted()
+    badge.warm(
+      mode: lookup && take.canTranscribe ? nil : take.mode, fn: key.cyclingEnabled,
+      transcribing: take.canTranscribe)
     let session = Capture(
       makeRecorder: take.recorder(observe: naming?.observe),
       level: { [weak self] t, db, peak in
@@ -521,43 +526,54 @@ private final class Job {
         self.badge.update(t, db, peak)
       },
       finished: { [weak self, weak take] clip, error in
-        guard let self, let take, clip != nil, self.hold != .cancelling, !self.terminating else {
+        guard let self, let take, self.hold != .cancelling, !self.terminating else {
           self?.complete(clip, error)
           return
         }
-        take.whenResolved { [weak self] in self?.complete(clip, error) }
+        take.whenResolved(hasClip: clip != nil) { [weak self] in self?.complete(clip, error) }
       })
     capture = session
     session.start()
 
     let paste = autoPaste && Paste.trusted
-    let lookup = take.context.client != nil && AXIsProcessTrusted()
     let target = paste || lookup ? Destination(app: app, inspectModel: lookup) : nil
     destination = paste ? target : nil
     if !lookup || target == nil {
-      take.resolve(nil)
+      resolve(take, model: nil)
     } else {
       // Bound even a stalled client. A late snapshot cannot authorise a
       // paste once we have committed to an unidentified destination.
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self, weak take] in
         guard let self, let take, self.take === take, !take.resolved else { return }
         self.destination = nil
-        take.resolve(nil)
+        self.resolve(take, model: nil)
       }
     }
     target?.capture { [weak self, weak take] model in
       guard let self, let take, self.take === take, !take.resolved else { return }
-      let previous = take.mode
-      take.resolve(model)
-      if previous != take.mode { self.badge.setMode(take.mode, animated: false) }
+      self.resolve(take, model: model)
     }
   }
 
-  private func cycle() {
+  private func resolve(_ take: Take, model: String?) {
+    take.resolve(model)
+    guard self.take === take, hold.isRecording, take.canTranscribe, take.context.client != nil
+    else {
+      return
+    }
+    if take.revealOnResolution {
+      badge.revealMode(take.mode)
+    } else {
+      badge.setMode(take.mode, animated: false)
+    }
+  }
+
+  private func cycle(keyboard: Bool) {
     guard hold.isRecording, let take else { return }
     guard take.canTranscribe else { return badge.transcriptionOff() }
-    take.cycle()
-    badge.setMode(take.mode)
+    take.cycle(keyboard: keyboard)
+    guard take.resolved else { return }
+    if keyboard { badge.revealMode(take.mode) } else { badge.setMode(take.mode) }
   }
 
   private func clearRecordingUI() {
@@ -592,7 +608,7 @@ private final class Job {
     }
     if result == .discard {
       take?.cancel()
-      return badge.flash("Cancelled", symbol: "xmark", seconds: 1)
+      return badge.flash("Recording cancelled", symbol: "xmark", cancelled: true, seconds: 1.4)
     }
     guard let recording = clip else {
       take?.cancel()

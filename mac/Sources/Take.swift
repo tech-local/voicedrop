@@ -14,7 +14,8 @@ final class Take {
   private let rules: ModeRules
   private var makeSpeech: (() -> SpeechStream)?
   private var stream: SpeechStream?
-  private var selected = false
+  private var earlyCycles = 0
+  private(set) var revealOnResolution = false
   private var pending: (() -> Void)?
   private(set) var resolved = false
   private(set) var partial: String?
@@ -41,8 +42,11 @@ final class Take {
     }
   }
 
-  func whenResolved(_ done: @escaping () -> Void) {
-    if resolved { done() } else { pending = done }
+  func whenResolved(hasClip: Bool = true, _ done: @escaping () -> Void) {
+    // A silent take can finish before the app has answered. Save the user's
+    // pending choice, but don't open a socket for a nonexistent recording.
+    if !hasClip { cancel() }
+    if resolved || (!hasClip && earlyCycles == 0) { done() } else { pending = done }
   }
 
   func resolve(_ model: String?) {
@@ -50,7 +54,13 @@ final class Take {
     resolved = true
     context = ModeContext(bundle: context.bundle, model: model)
     if canTranscribe {
-      if selected { rules.set(mode, for: context) } else { mode = rules.preferred(context) }
+      mode = rules.preferred(context)
+      // A provisional Text default is not the user's starting choice. Replay
+      // taps against the real preference, then start at most one stream.
+      if earlyCycles > 0 {
+        for _ in 0..<earlyCycles { mode = mode.next }
+        rules.set(mode, for: context)
+      }
     }
     if mode == .voice { cancel() } else { stream?.start() }
     let done = pending
@@ -58,9 +68,13 @@ final class Take {
     done?()
   }
 
-  func cycle() {
+  func cycle(keyboard: Bool = false) {
     guard canTranscribe else { return }
-    selected = true
+    guard resolved else {
+      earlyCycles += 1
+      revealOnResolution = keyboard
+      return
+    }
     mode = mode.next
     rules.set(mode, for: context)
     if mode == .voice { cancel() }
@@ -76,6 +90,8 @@ final class Take {
   func disableTranscription() {
     cancel()
     makeSpeech = nil
+    earlyCycles = 0
+    revealOnResolution = false
     mode = .voice
   }
 

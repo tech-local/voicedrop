@@ -29,13 +29,37 @@ private final class BadgePanel: NSPanel {
   override var canBecomeMain: Bool { false }
 }
 
-private final class ModeButton: NSView {
+// Resize the panel and the hit target together, from the current width even if
+// another Control press arrives mid-slide.
+private final class ModeSlide: NSAnimation {
+  var resize: (CGFloat) -> Void = { _ in }
+  override var currentProgress: NSAnimation.Progress {
+    didSet { resize(CGFloat(currentValue)) }
+  }
+}
+
+final class ModeButton: NSView {
   var onCycle: () -> Void = {}
   var onHover: (Bool) -> Void = { _ in }
   var fn = false
   var transcribing = false
-  private(set) var mode = PasteMode.voice
+  var showingHint = false {
+    didSet { needsDisplay = true }
+  }
+  private(set) var mode: PasteMode?
+  var title: String { mode?.title ?? "Checking…" }
   private var explain = false
+  private let titleFont = NSFont.systemFont(ofSize: 14, weight: .semibold)
+
+  var nameWidth: CGFloat {
+    42 + ceil((title as NSString).size(withAttributes: [.font: titleFont]).width) + 18
+  }
+
+  var hint: String? {
+    guard showingHint else { return nil }
+    if transcribing { return fn ? "⌃ Control or click" : "Click to switch" }
+    return explain ? "Enable in Setup" : "Transcription off"
+  }
 
   override func mouseEntered(with event: NSEvent) {
     if !isHidden { onHover(true) }
@@ -64,13 +88,15 @@ private final class ModeButton: NSView {
 
   var helpText: String {
     guard transcribing else { return "Transcription is off. Turn it on in Set Up VoiceDrop." }
-    return (fn ? "Press Control or click" : "Click") + " to switch to " + mode.next.title + "."
+    let action = fn ? "Press Control or click" : "Click"
+    guard let mode else { return action + " to change paste mode." }
+    return action + " to switch to " + mode.next.title + "."
   }
 
-  func show(_ selected: PasteMode, animated: Bool, explain: Bool = false) {
+  func show(_ selected: PasteMode?, animated: Bool, explain: Bool = false) {
     mode = transcribing ? selected : .voice
     self.explain = explain
-    setAccessibilityLabel("Paste mode, " + mode.title)
+    setAccessibilityLabel(mode.map { "Paste mode, " + $0.title } ?? "Checking paste mode")
     setAccessibilityHelp(helpText)
     layer?.removeAnimation(forKey: "mode")
     layer?.removeAnimation(forKey: kCATransition)
@@ -92,6 +118,9 @@ private final class ModeButton: NSView {
     let glyph: String
     let color: NSColor
     switch mode {
+    case nil:
+      glyph = "ellipsis"
+      color = .lightGray
     case .voice:
       glyph = "waveform"
       color = explain ? .systemOrange : mint
@@ -108,15 +137,18 @@ private final class ModeButton: NSView {
     NSBezierPath(roundedRect: background, xRadius: 18, yRadius: 18).fill()
     symbol(glyph, size: 16, color: color, at: NSPoint(x: 22, y: bounds.midY))
     guard expanded else { return }
-    (mode.title as NSString).draw(
-      at: NSPoint(x: 42, y: 21),
+    // Reveal the name from behind the stationary icon without scaling the text.
+    let hint = self.hint
+    let offset = min(0, bounds.width - nameWidth)
+    let alpha = min(1, (bounds.width - bounds.height) / (nameWidth - bounds.height))
+    NSBezierPath(rect: NSRect(x: 38, y: 0, width: bounds.width - 38, height: bounds.height))
+      .addClip()
+    (title as NSString).draw(
+      at: NSPoint(x: 42 + offset, y: hint == nil ? 14 : 21),
       withAttributes: [
-        .font: NSFont.systemFont(ofSize: 14, weight: .semibold), .foregroundColor: NSColor.white,
+        .font: titleFont, .foregroundColor: NSColor.white.withAlphaComponent(alpha),
       ])
-    let hint =
-      transcribing
-      ? (fn ? "⌃ Control or click" : "Click to switch")
-      : (explain ? "Enable in Setup" : "Transcription off")
+    guard let hint else { return }
     (hint as NSString).draw(
       at: NSPoint(x: 42, y: 7),
       withAttributes: [
@@ -157,9 +189,15 @@ struct SignalMeter {
 }
 
 final class BadgeView: NSView {
+  private let icon = NSRect(x: 9, y: 9, width: 36, height: 36)
   var tint = coral
   var glyph = "mic.fill"
   var detail: String?
+  var flashWidth: CGFloat?
+  var detailX: CGFloat {
+    guard let flashWidth else { return 55 }
+    return round((icon.maxX + bounds.maxX - flashWidth) / 2)
+  }
   var elapsed: Double = 0
   var meter = SignalMeter()
 
@@ -168,6 +206,7 @@ final class BadgeView: NSView {
     tint = coral
     glyph = "mic.fill"
     detail = nil
+    flashWidth = nil
     elapsed = 0
     meter = SignalMeter()
     needsDisplay = true
@@ -201,11 +240,10 @@ final class BadgeView: NSView {
     region.fill()
     NSColor.white.withAlphaComponent(0.16).setStroke()
     region.stroke()
-    let bg = NSRect(x: 9, y: 9, width: 36, height: 36)
     tint.withAlphaComponent(0.18).setFill()
-    NSBezierPath(ovalIn: bg).fill()
+    NSBezierPath(ovalIn: icon).fill()
     let font = NSFont.systemFont(ofSize: 14, weight: .medium)
-    symbol(glyph, size: 16, color: tint, at: NSPoint(x: bg.midX, y: bg.midY))
+    symbol(glyph, size: 16, color: tint, at: NSPoint(x: icon.midX, y: icon.midY))
     func label(_ str: String, x: CGFloat, font: NSFont) {
       let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.white]
       let size = (str as NSString).size(withAttributes: attrs)
@@ -213,7 +251,7 @@ final class BadgeView: NSView {
         at: NSPoint(x: x, y: round(bounds.midY - size.height / 2)), withAttributes: attrs)
     }
     if let detail {
-      label(detail, x: 55, font: font)
+      label(detail, x: detailX, font: font)
     } else {
       for (i, amplitude) in meter.peaks.enumerated() {
         let h = 3.5 + amplitude * 26
@@ -240,8 +278,11 @@ final class Badge {
     get { button.onCycle }
     set { button.onCycle = newValue }
   }
-  // One scheduled change at a time, either the slow microphone notice or hiding the badge.
+  // Meter updates may cancel the slow microphone notice, never the mode name.
   private var pending: DispatchWorkItem?
+  private var hideName: DispatchWorkItem?
+  private var slide: ModeSlide?
+  private var hovered = false
   init(present: @escaping (NSPanel) -> Void = { $0.orderFrontRegardless() }) {
     self.present = present
     button.isHidden = true
@@ -252,7 +293,11 @@ final class Badge {
       NSTrackingArea(
         rect: .zero, options: [.activeAlways, .mouseEnteredAndExited, .inVisibleRect],
         owner: button, userInfo: nil))
-    button.onHover = { [weak self] expanded in self?.showDetails(expanded) }
+    button.onHover = { [weak self] entered in
+      guard let self else { return }
+      self.hovered = entered
+      if self.hideName == nil { self.restoreHover() }
+    }
     view.addSubview(button)
     panel.contentView = view
     panel.isOpaque = false
@@ -271,8 +316,7 @@ final class Badge {
   }
   // Extend only the right edge. The meter, clock and icon stay under the same
   // screen coordinates and the panel never needs to become key.
-  private func showDetails(_ expanded: Bool) {
-    let width: CGFloat = expanded ? 156 : button.frame.height
+  private func resizeButton(_ width: CGFloat) {
     guard width != button.frame.width else { return }
     button.setFrameSize(NSSize(width: width, height: button.frame.height))
     var frame = panel.frame
@@ -280,6 +324,30 @@ final class Badge {
     button.needsDisplay = true
     view.needsDisplay = true
     panel.setFrame(frame, display: true)
+  }
+  private func resize(to width: CGFloat, animated: Bool) {
+    slide?.stop()
+    slide = nil
+    let start = button.frame.width
+    guard start != width else { return }
+    guard animated, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+      return resizeButton(width)
+    }
+    let animation = ModeSlide(duration: 0.2, animationCurve: .easeInOut)
+    animation.animationBlockingMode = .nonblocking
+    animation.frameRate = Float(max(60, panel.screen?.maximumFramesPerSecond ?? 60))
+    animation.resize = { [weak self, weak animation] progress in
+      guard let self, self.slide === animation else { return }
+      self.resizeButton(round(start + (width - start) * progress))
+    }
+    slide = animation
+    animation.start()
+  }
+  private func restoreHover(animated: Bool = false) {
+    hideName?.cancel()
+    hideName = nil
+    button.showingHint = hovered
+    resize(to: hovered ? 156 : button.frame.height, animated: animated)
   }
   private func show(width: CGFloat) {
     pending?.cancel()
@@ -307,7 +375,9 @@ final class Badge {
     DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: task)
   }
   // Most mics open too quickly to read about it. Explain only a slow one, such as Bluetooth.
-  func warm(mode: PasteMode, fn: Bool, transcribing: Bool) {
+  func warm(mode: PasteMode?, fn: Bool, transcribing: Bool) {
+    hovered = false
+    restoreHover()
     view.begin()
     view.setAccessibilityLabel("Starting microphone")
     button.fn = fn
@@ -323,11 +393,24 @@ final class Badge {
   }
   func setMode(_ mode: PasteMode, animated: Bool = true) {
     guard !button.isHidden else { return }
+    restoreHover()
     button.show(mode, animated: animated)
-    announce(button.mode.title)
+    announce(button.title)
+  }
+  func revealMode(_ mode: PasteMode) {
+    guard !button.isHidden, button.transcribing else { return }
+    hideName?.cancel()
+    button.showingHint = false
+    button.show(mode, animated: false)
+    announce(button.title)
+    let task = DispatchWorkItem { [weak self] in self?.restoreHover(animated: true) }
+    hideName = task
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: task)
+    resize(to: button.nameWidth, animated: true)
   }
   func transcriptionOff() {
     guard !button.isHidden else { return }
+    restoreHover()
     button.transcribing = false
     button.show(.voice, animated: true, explain: true)
     announce(button.helpText)
@@ -339,28 +422,30 @@ final class Badge {
     panel.ignoresMouseEvents = true
     button.isHidden = true
     panel.orderOut(nil)
-    showDetails(false)
+    hovered = false
+    restoreHover()
   }
   func update(_ seconds: Double, _ db: Float, _ peak: Float) {
     guard !button.isHidden else { return }
     let news = view.sample(seconds, average: db, peak: peak)
     guard view.meter.phase != .starting else { return }
     pending?.cancel()
-    if let news {
-      announce(
-        view.meter.phase == .live ? news + ", " + button.mode.title + ". " + button.helpText : news)
-    }
+    guard let news else { return }
+    guard view.meter.phase == .live, let mode = button.mode else { return announce(news) }
+    announce(news + ", " + mode.title + ". " + button.helpText)
   }
   func flash(
-    _ text: String, symbol: String = "checkmark", warning: Bool = false, seconds: Double = 1.65
+    _ text: String, symbol: String = "checkmark", warning: Bool = false, cancelled: Bool = false,
+    seconds: Double = 1.65
   ) {
     guard button.isHidden else { return }
-    view.tint = warning ? .systemOrange : mint
+    view.tint = cancelled ? coral : (warning ? .systemOrange : mint)
     view.glyph = symbol
     view.detail = text
     let width = (text as NSString).size(withAttributes: [
       .font: NSFont.systemFont(ofSize: 14, weight: .medium)
     ]).width
+    view.flashWidth = width
     show(width: max(176, ceil(width) + 78))
     announce(text)
     later(seconds) { [weak self] in self?.panel.orderOut(nil) }

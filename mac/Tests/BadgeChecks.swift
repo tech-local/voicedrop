@@ -21,7 +21,7 @@ func checkBadge() {
   let compact = panel.frame
   precondition(compact.width < 290, "Show only the mode icon until hover")
   let centre = NSPoint(x: meter.bounds.maxX - 27, y: meter.bounds.midY)
-  let button = meter.hitTest(centre)!
+  let button = meter.hitTest(centre) as! ModeButton
   precondition(
     button !== meter && !button.needsPanelToBecomeKey && button.acceptsFirstMouse(for: nil))
   precondition(
@@ -39,6 +39,7 @@ func checkBadge() {
     button.trackingAreas.contains { $0.options.contains([.activeAlways, .mouseEnteredAndExited]) })
   hover(true)
   let expanded = panel.frame
+  precondition(button.hint == "⌃ Control or click")
   precondition(expanded.width > compact.width && expanded.origin == compact.origin)
   precondition(meter.hitTest(centre) === button && button.frame.width > 140)
   func click(_ type: NSEvent.EventType, _ flags: NSEvent.ModifierFlags) {
@@ -79,6 +80,97 @@ func checkBadge() {
   precondition(meter.detail == "Saved" && button.isHidden && panel.ignoresMouseEvents)
   precondition(meter.accessibilityLabel() == "Saved")
 
+  // Equal padding in the space after the 36pt icon, including short flashes
+  // that use the minimum panel width. Recording messages retain their own layout.
+  func checkCentred(_ text: String) {
+    let width = (text as NSString).size(withAttributes: [
+      .font: NSFont.systemFont(ofSize: 14, weight: .medium)
+    ]).width
+    let left = meter.detailX - 45
+    let right = meter.bounds.maxX - (meter.detailX + width)
+    precondition(meter.detail == text && left >= 16 && abs(left - right) <= 1)
+  }
+  checkCentred("Saved")
+  let success = meter.tint
+  badge.flash("Recording cancelled", symbol: "xmark", cancelled: true, seconds: 1.4)
+  checkCentred("Recording cancelled")
+  precondition(meter.glyph == "xmark" && meter.tint != success)
+  precondition(meter.accessibilityLabel() == "Recording cancelled" && button.isHidden)
+  badge.flash("Text cancelled · Audio saved", symbol: "waveform", seconds: 1.8)
+  checkCentred("Text cancelled · Audio saved")
+  precondition(meter.glyph == "waveform" && meter.tint == success)
+  precondition(meter.accessibilityLabel() == "Text cancelled · Audio saved" && button.isHidden)
+
+  // A tap shows just the new name, independently of meter updates and hover.
+  func advance(_ seconds: Double) {
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds))
+  }
+  func checkName(_ selected: PasteMode) {
+    precondition(button.mode == selected && button.hint == nil)
+    precondition(button.frame.width == button.nameWidth && button.frame.width > 44)
+    precondition(button.accessibilityLabel() == "Paste mode, " + selected.title)
+    precondition(meter.accessibilityLabel() == selected.title)
+    precondition(panel.frame.origin == compact.origin && meter.hitTest(centre) === button)
+    precondition(
+      button.frame.minX + 22 == centre.x && panel.frame.maxX == compact.minX + button.frame.maxX + 5
+    )
+    precondition(
+      !panel.canBecomeKey && !panel.isVisible && button.layer?.animation(forKey: "mode") == nil)
+  }
+  badge.warm(mode: nil, fn: true, transcribing: true)
+  precondition(meter.detailX == 55)
+  precondition(button.mode == nil && button.accessibilityLabel() == "Checking paste mode")
+  precondition(button.accessibilityHelp() == "Press Control or click to change paste mode.")
+  hover(true)
+  precondition(button.title == "Checking…" && button.hint == "⌃ Control or click")
+  hover(false)
+  badge.update(1, -35, -18)
+  precondition(meter.accessibilityLabel() == "Recording")
+  badge.setMode(.text, animated: false)
+  precondition(button.mode == .text && meter.accessibilityLabel() == "Text only")
+  precondition(panel.frame == compact)
+  badge.endRecording()
+  badge.warm(mode: nil, fn: true, transcribing: true)
+  let cycle = badge.onCycle
+  var queued = false
+  badge.onCycle = { queued = true }
+  click(.leftMouseDown, .function)
+  precondition(queued && button.mode == nil)
+  badge.onCycle = cycle
+  badge.update(1, -35, -18)
+  badge.revealMode(.both)
+  precondition(reduceMotion ? button.frame.width == button.nameWidth : panel.frame == compact)
+  advance(0.3)
+  checkName(.both)
+  hover(true)
+  checkName(.both)
+  badge.revealMode(.text)
+  hover(false)
+  advance(0.3)
+  checkName(.text)
+  badge.revealMode(.both)
+  badge.revealMode(.voice)
+  badge.update(2, -30, -11)
+  advance(0.8)  // The earlier taps' timers must not shorten this one.
+  checkName(.voice)
+  advance(0.5)
+  precondition(panel.frame == compact && button.hint == nil)
+  hover(true)
+  badge.revealMode(.text)
+  advance(0.3)
+  checkName(.text)
+  advance(1)
+  precondition(panel.frame == expanded && button.hint == "⌃ Control or click")
+  hover(false)
+  badge.revealMode(.voice)
+  badge.endRecording()
+  badge.flash("Saved")
+  let afterRelease = panel.frame
+  badge.revealMode(.text)
+  advance(0.3)
+  precondition(panel.frame == afterRelease && meter.detail == "Saved")
+  print("PASS · pending picker, temporary names, rapid taps, hover recovery, centred cancellation")
+
   // Some AppKit paths deliver a Control-click as a secondary click. Both chord families work.
   badge.warm(mode: mode, fn: false, transcribing: true)
   precondition(!button.accessibilityHelp()!.contains("Control"))
@@ -96,6 +188,8 @@ func checkBadge() {
   badge.endRecording()
 
   badge.warm(mode: .text, fn: true, transcribing: false)
+  badge.revealMode(.both)
+  precondition(panel.frame == compact)
   precondition(button.accessibilityLabel()!.contains(PasteMode.voice.title))
   precondition(button.accessibilityHelp()!.contains("Transcription is off"))
   badge.onCycle = { [weak badge] in badge?.transcriptionOff() }
